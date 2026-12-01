@@ -99,20 +99,14 @@ body {
 }
 
 .touch-dpad {
-  display: none;
+  display: grid;
   pointer-events: auto;
-  width: 108px;
-  height: 108px;
+  width: 96px;
+  height: 96px;
   grid-template-columns: repeat(3, 1fr);
   grid-template-rows: repeat(3, 1fr);
   gap: 3px;
   margin-bottom: 0.35rem;
-}
-
-@media (pointer: coarse) {
-  .touch-dpad {
-    display: grid;
-  }
 }
 
 .dpad-btn {
@@ -120,10 +114,15 @@ body {
   color: var(--hud-ink);
   border: 1px solid var(--hud-border);
   border-radius: 5px;
-  font-size: 0.82rem;
+  font-size: 0.76rem;
+  font-weight: 700;
   cursor: pointer;
   touch-action: none;
   user-select: none;
+}
+
+.dpad-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
 }
 
 .dpad-btn:active {
@@ -131,7 +130,9 @@ body {
   color: var(--accent-ink);
 }
 
+.dpad-turn-l { grid-column: 1; grid-row: 1; }
 .dpad-up { grid-column: 2; grid-row: 1; }
+.dpad-turn-r { grid-column: 3; grid-row: 1; }
 .dpad-left { grid-column: 1; grid-row: 2; }
 .dpad-right { grid-column: 3; grid-row: 2; }
 .dpad-down { grid-column: 2; grid-row: 3; }

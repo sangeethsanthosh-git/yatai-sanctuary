@@ -229,6 +229,7 @@
 
       this.inputMove = { fwd: 0, strafe: 0 };
       this.inputTurn = 0;
+      this.walkTarget = null;
 
       this.trees = [
         { x: -6.8, z: -4.8, h: 3.6, r: 1.5 },
@@ -318,7 +319,7 @@
         p.y = Math.max(198, Math.min(232, 198 + (this.avatar.z - 1.2) / 0.25));
         p.yaw = this.avatar.bodyYaw;
         p.dir = Math.sin(this.avatar.bodyYaw) <= 0 ? 1 : -1;
-        p.walking = this.inputMove.fwd !== 0 || this.inputMove.strafe !== 0;
+        p.walking = this.inputMove.fwd !== 0 || this.inputMove.strafe !== 0 || Boolean(this.walkTarget);
         p.walkPhase = this.avatar.bobPhase;
       }
     }
@@ -346,11 +347,25 @@
       this.inputMove.fwd = fwd;
       this.inputMove.strafe = strafe;
       this.inputTurn = turn;
-      if ((fwd !== 0 || strafe !== 0) && this.avatar.sitting) {
+      if (fwd !== 0 || strafe !== 0) {
+        this.walkTarget = null;
+        if (this.avatar.sitting) {
+          this.avatar.sitting = false;
+          this.avatar.z += 0.55;
+          this.avatar.y = 0;
+        }
+      }
+    }
+
+    setWalkTarget(wx, wz) {
+      const tx = Math.max(-10.2, Math.min(10.2, wx));
+      const tz = Math.max(-9.8, Math.min(10.2, wz));
+      if (this.avatar.sitting) {
         this.avatar.sitting = false;
         this.avatar.z += 0.55;
         this.avatar.y = 0;
       }
+      this.walkTarget = { x: tx, z: tz };
     }
 
     lookBy(dYaw, dPitch) {
@@ -379,6 +394,7 @@
 
     setSitting(sitting) {
       this.avatar.sitting = Boolean(sitting);
+      this.walkTarget = null;
       if (this.avatar.sitting) {
         this.avatar.x = -1.35;
         this.avatar.z = 1.35;
@@ -434,12 +450,39 @@
         { kind: 'tea', x: 0.1, z: 0.35, r: 1.5 }
       ];
 
+      // Ground click-to-walk ray-plane intersection (y = 0)
+      const horizonY = Math.round(H * 0.5 + Math.sin(this.cam.pitch) * FOCAL);
+      const rayDyCam = ((0.5 - normY) * H + (horizonY - H * 0.5)) / FOCAL;
+      const sinP = Math.sin(this.cam.pitch);
+      const cosP = Math.cos(this.cam.pitch);
+      const worldDy = rayDyCam * cosP + sinP;
+      let groundHit = null;
+      if (worldDy < -0.025) {
+        const tGround = -this.cam.y / worldDy;
+        if (tGround > 0.25 && tGround < 18) {
+          const rzCam = -rayDyCam * sinP + cosP;
+          const worldDx = rayDx * cosY - rzCam * sinY;
+          const worldDz = -rayDx * sinY - rzCam * cosY;
+          groundHit = {
+            kind: 'walk',
+            dist: tGround,
+            wx: Math.max(-10.2, Math.min(10.2, this.cam.x + tGround * worldDx)),
+            wz: Math.max(-9.8, Math.min(10.2, this.cam.z + tGround * worldDz))
+          };
+        }
+      }
+
       let best = { kind: 'sky', dist: Infinity };
       for (const t of targets) {
         const d = testSpot(t.x, t.z, t.r);
         if (d < best.dist) best = { kind: t.kind, dist: d };
       }
+      if (groundHit && groundHit.dist < best.dist - 0.55) {
+        return { kind: 'walk', wx: groundHit.wx, wz: groundHit.wz };
+      }
       if (best.kind !== 'sky') return { kind: best.kind };
+      if (groundHit) return { kind: 'walk', wx: groundHit.wx, wz: groundHit.wz };
+
       return { kind: 'sky' };
     }
 
@@ -460,15 +503,29 @@
       const sinY = Math.sin(moveYaw);
       const cosY = Math.cos(moveYaw);
 
+      let dirX = 0;
+      let dirZ = 0;
       if ((this.inputMove.fwd !== 0 || this.inputMove.strafe !== 0) && !this.avatar.sitting) {
         const f = this.inputMove.fwd;
         const s = this.inputMove.strafe;
         const mag = Math.hypot(f, s) || 1;
         const nf = f / mag;
         const ns = s / mag;
+        dirX = -sinY * nf + cosY * ns;
+        dirZ = -cosY * nf - sinY * ns;
+      } else if (this.walkTarget && !this.avatar.sitting) {
+        const tx = this.walkTarget.x - this.avatar.x;
+        const tz = this.walkTarget.z - this.avatar.z;
+        const dist = Math.hypot(tx, tz);
+        if (dist <= 0.22) {
+          this.walkTarget = null;
+        } else {
+          dirX = tx / dist;
+          dirZ = tz / dist;
+        }
+      }
 
-        const dirX = -sinY * nf + cosY * ns;
-        const dirZ = -cosY * nf - sinY * ns;
+      if ((dirX !== 0 || dirZ !== 0) && !this.avatar.sitting) {
         const dx = dirX * moveSpeed * dt;
         const dz = dirZ * moveSpeed * dt;
 
@@ -486,6 +543,9 @@
         if (nx > -1.75 && nx < 1.75 && nz > -0.95 && nz < 0.95) {
           if (Math.abs(this.avatar.x) >= 1.75) nx = this.avatar.x;
           if (Math.abs(this.avatar.z) >= 0.95) nz = this.avatar.z;
+          if (this.walkTarget && nx === this.avatar.x && nz === this.avatar.z) {
+            this.walkTarget = null;
+          }
         }
 
         this.avatar.x = nx;

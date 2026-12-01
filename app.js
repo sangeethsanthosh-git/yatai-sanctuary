@@ -353,8 +353,8 @@
       canvas.classList.add('is-3d');
       showWhisper(
         mode === '3d-third'
-          ? '3D Full-Body View: Drag to orbit camera, WASD to walk, Space to hop.'
-          : '3D First-Person View: Drag to look around, WASD to walk, click stall for Menu.'
+          ? '3D Body: Click grass or press/click WASD to walk & turn, drag or ⟲/⟳ to orbit.'
+          : '3D FPV: Click grass or WASD to walk, drag or ⟲/⟳ to look, click stall for Menu.'
       );
     }
 
@@ -530,12 +530,12 @@
 
     if (viewMode !== '2d') {
       let turn = 0;
-      if (keysDown.has('ArrowLeft') || keysDown.has('KeyQ')) turn += 1;
-      if (keysDown.has('ArrowRight') || keysDown.has('KeyE')) turn -= 1;
+      if (keysDown.has('ArrowLeft') || keysDown.has('KeyQ') || touchDir.has('turn-left')) turn += 1;
+      if (keysDown.has('ArrowRight') || keysDown.has('KeyE') || touchDir.has('turn-right')) turn -= 1;
       fpRenderer.setMovement(-y, x, turn);
     } else {
-      if (keysDown.has('ArrowLeft')) x -= 1;
-      if (keysDown.has('ArrowRight')) x += 1;
+      if (keysDown.has('ArrowLeft') || touchDir.has('turn-left')) x -= 1;
+      if (keysDown.has('ArrowRight') || touchDir.has('turn-right')) x += 1;
       renderer.setInputVector(Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, y)));
     }
   }
@@ -757,8 +757,12 @@
     } else if (hit.kind === 'tea') {
       syncCookingUI();
       menuDialog.showModal();
-    } else if (hit.kind === 'walk' && viewMode === '2d') {
-      renderer.setWalkTarget(hit.x, hit.y);
+    } else if (hit.kind === 'walk') {
+      if (viewMode === '2d') {
+        renderer.setWalkTarget(hit.x, hit.y);
+      } else {
+        fpRenderer.setWalkTarget(hit.wx, hit.wz);
+      }
     }
   }
 
