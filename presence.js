@@ -32,11 +32,12 @@
       if (typeof global.YATAI_WS_URL === 'string' && global.YATAI_WS_URL.trim()) {
         return global.YATAI_WS_URL.trim();
       }
-      if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+      const host = window.location.hostname;
+      if (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.onrender.com')) {
         const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         return `${proto}//${window.location.host}/ws`;
       }
-      return null;
+      return 'wss://yatai-sanctuary.onrender.com/ws';
     }
 
     _connect() {
@@ -48,13 +49,21 @@
       }
     }
 
-    _connectWebSocket(wsUrl) {
+    _connectWebSocket(wsUrl, isRetry = false) {
       try {
         const ws = new WebSocket(wsUrl);
         this.ws = ws;
+        let opened = false;
+        let keepAlive = null;
 
         ws.addEventListener('open', () => {
+          opened = true;
           this.mode = 'live-ws';
+          keepAlive = window.setInterval(() => {
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.send('{"type":"ping"}');
+            }
+          }, 25000);
         });
 
         ws.addEventListener('message', (event) => {
@@ -75,8 +84,15 @@
         });
 
         ws.addEventListener('close', () => {
+          if (keepAlive) window.clearInterval(keepAlive);
           this.ws = null;
           this._startTabPresence();
+          if (!opened && !isRetry) {
+            // Render free tier may be waking up from sleep; retry once gently
+            window.setTimeout(() => {
+              if (!this.ws) this._connectWebSocket(wsUrl, true);
+            }, 8000);
+          }
         });
 
         ws.addEventListener('error', () => {
