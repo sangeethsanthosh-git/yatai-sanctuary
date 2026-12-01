@@ -24,6 +24,7 @@
     constructor(handlers) {
       this.onPresence = handlers.onPresence || (() => {});
       this.onChat = handlers.onChat || (() => {});
+      this.onPrivateChat = handlers.onPrivateChat || (() => {});
       this.onInteract = handlers.onInteract || (() => {});
       this.onOrderEvent = handlers.onOrderEvent || (() => {});
 
@@ -185,6 +186,8 @@
             });
           } else if (msg.type === 'chat') {
             this.onChat(msg);
+          } else if (msg.type === 'private_chat') {
+            this.onPrivateChat(msg);
           } else if (msg.type === 'interact') {
             this.onInteract(msg);
           } else if (msg.type === 'order_started' || msg.type === 'order_rejected' || msg.type === 'order_ready') {
@@ -291,6 +294,11 @@
         }
         if (msg.kind === 'chat' && msg.chat) {
           this.onChat({ id: msg.id, name: msg.profile?.name || 'Traveler', text: msg.chat });
+        }
+        if (msg.kind === 'private_chat' && msg.privateChat) {
+          if (msg.privateChat.targetId === this.tabId || msg.privateChat.fromId === this.tabId) {
+            this.onPrivateChat(msg.privateChat);
+          }
         }
         if (msg.kind === 'interact') {
           this.onInteract(msg.interact);
@@ -417,6 +425,37 @@
           chat: clean
         });
       }
+    }
+
+    sendPrivateChat(targetId, text) {
+      const clean = String(text || '').trim().slice(0, 120);
+      if (!targetId || !clean) return false;
+      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        this.ws.send(JSON.stringify({ type: 'private_chat', targetId, text: clean }));
+        return true;
+      }
+      if (this.channel) {
+        const payload = {
+          fromId: this.tabId,
+          fromName: this.selfProfile.name,
+          targetId,
+          text: clean
+        };
+        this.channel.postMessage({
+          kind: 'private_chat',
+          id: this.tabId,
+          x: this.selfPose.x,
+          y: this.selfPose.y,
+          dir: this.selfPose.dir,
+          walking: this.selfPose.walking,
+          sitting: this.selfPose.sitting,
+          profile: this.selfProfile,
+          privateChat: payload
+        });
+        this.onPrivateChat(payload);
+        return true;
+      }
+      return false;
     }
 
     sendOrder(itemId) {

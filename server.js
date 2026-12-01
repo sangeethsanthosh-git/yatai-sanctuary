@@ -386,6 +386,28 @@ server.on('upgrade', (req, socket) => {
           text
         });
         broadcastPresence();
+      } else if (data.type === 'private_chat') {
+        if (now - lastChatAt < 350) continue;
+        const targetId = sanitizeText(data.targetId, 16);
+        const text = sanitizeText(data.text, 120);
+        if (!targetId || !text) continue;
+        lastChatAt = now;
+        for (const [targetSock, p] of clients.entries()) {
+          if (p.id === targetId && !targetSock.destroyed) {
+            const payload = JSON.stringify({
+              type: 'private_chat',
+              fromId: player.id,
+              fromName: player.profile.name,
+              targetId: p.id,
+              targetName: p.profile.name,
+              text
+            });
+            const frame = encodeWsFrame(payload);
+            targetSock.write(frame);
+            if (targetSock !== socket && !socket.destroyed) socket.write(frame);
+            break;
+          }
+        }
       } else if (data.type === 'interact') {
         if (now - lastInteractAt < 600) continue;
         lastInteractAt = now;

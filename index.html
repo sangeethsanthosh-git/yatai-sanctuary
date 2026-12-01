@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=33" />
+  <link rel="stylesheet" href="styles.css?v=34" />
 </head>
 <body data-season="summer" data-time="day" data-art="ghibi">
   <main class="sanctuary" id="sanctuary">
@@ -140,6 +140,10 @@
     <button type="button" class="enter-train-fab" id="enter-train-btn" hidden>
       <span class="train-dot" aria-hidden="true"></span>
       <span id="enter-train-label">Enter Yellow Express</span>
+    </button>
+
+    <button type="button" class="pm-nearby-fab" id="pm-nearby-btn" hidden>
+      <span id="pm-nearby-label">Message Nearby Visitor</span>
     </button>
 
     <!-- Bottom Chat & Emotes Bar -->
@@ -361,10 +365,26 @@
     </div>
   </dialog>
 
-  <script src="scene-renderer.js?v=33"></script>
-  <script src="first-person-renderer.js?v=33"></script>
-  <script src="audio-engine.js?v=33"></script>
-  <script src="presence.js?v=33"></script>
-  <script src="app.js?v=33"></script>
+  <!-- Private Message Dialog (Proximity Chat) -->
+  <dialog id="pm-dialog" class="options-dialog" aria-labelledby="pm-title" closedby="any">
+    <div class="dialog-header">
+      <h1 id="pm-title">Private Message</h1>
+      <button type="button" class="dialog-close" id="pm-close-btn" aria-label="Close private chat">✕</button>
+    </div>
+    <div class="dialog-body">
+      <div class="pm-thread" id="pm-thread" aria-live="polite"></div>
+      <form id="pm-form" class="pm-form">
+        <label class="sr-only" for="pm-input">Private message</label>
+        <input id="pm-input" type="text" maxlength="120" autocomplete="off" placeholder="Write a private message..." />
+        <button type="submit" class="dock-btn is-active">Send</button>
+      </form>
+    </div>
+  </dialog>
+
+  <script src="scene-renderer.js?v=34"></script>
+  <script src="first-person-renderer.js?v=34"></script>
+  <script src="audio-engine.js?v=34"></script>
+  <script src="presence.js?v=34"></script>
+  <script src="app.js?v=34"></script>
 </body>
 </html>

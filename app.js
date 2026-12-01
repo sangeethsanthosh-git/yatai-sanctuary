@@ -58,6 +58,14 @@
   const fullmapCanvas = document.getElementById('fullmap-canvas');
   const mapPlacesGrid = document.getElementById('map-places-grid');
   const mapWaypointNote = document.getElementById('map-waypoint-note');
+  const pmNearbyBtn = document.getElementById('pm-nearby-btn');
+  const pmNearbyLabel = document.getElementById('pm-nearby-label');
+  const pmDialog = document.getElementById('pm-dialog');
+  const pmTitle = document.getElementById('pm-title');
+  const pmCloseBtn = document.getElementById('pm-close-btn');
+  const pmThread = document.getElementById('pm-thread');
+  const pmForm = document.getElementById('pm-form');
+  const pmInput = document.getElementById('pm-input');
   const whisperToast = document.getElementById('whisper-toast');
   const chatFeed = document.getElementById('chat-feed');
 
@@ -139,6 +147,83 @@
   setupDialogOutsideClose(menuDialog);
   setupDialogOutsideClose(libraryDialog);
   if (mapDialog) setupDialogOutsideClose(mapDialog);
+  if (pmDialog) setupDialogOutsideClose(pmDialog);
+
+  const privateThreads = new Map();
+  let activePmPeer = null;
+  let nearbyPeer = null;
+
+  function renderPmThread(peerId) {
+    if (!pmThread) return;
+    pmThread.innerHTML = '';
+    const msgs = privateThreads.get(peerId) || [];
+    if (msgs.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'menu-card-desc';
+      empty.textContent = 'Only you and this visitor can see messages sent here.';
+      pmThread.appendChild(empty);
+      return;
+    }
+    for (const m of msgs) {
+      const bubble = document.createElement('div');
+      bubble.className = 'pm-msg' + (m.mine ? ' is-mine' : '');
+      bubble.textContent = m.mine ? `You: ${m.text}` : `${m.fromName}: ${m.text}`;
+      pmThread.appendChild(bubble);
+    }
+    pmThread.scrollTop = pmThread.scrollHeight;
+  }
+
+  function openPrivateChat(peer) {
+    if (!peer || !pmDialog) return;
+    activePmPeer = peer;
+    const name = (peer.profile && peer.profile.name) || 'Visitor';
+    if (pmTitle) pmTitle.textContent = `Private Chat · ${name}`;
+    renderPmThread(peer.id);
+    pmDialog.showModal();
+    if (pmInput) pmInput.focus();
+  }
+
+  function getNearestPeer() {
+    if (!renderer.remotePeersMap || renderer.remotePeersMap.size === 0) return null;
+    let best = null;
+    let bestDist = Infinity;
+    for (const peer of renderer.remotePeersMap.values()) {
+      const d = viewMode === '2d'
+        ? Math.hypot(peer.x - renderer.player.x, peer.y - renderer.player.y)
+        : Math.hypot((peer.x - 220) * 0.17 - fpRenderer.avatar.x, ((peer.y - 198) * 0.68 + 1.2) - fpRenderer.avatar.z);
+      const maxRange = viewMode === '2d' ? 38 : 4.8;
+      if (d <= maxRange && d < bestDist) {
+        bestDist = d;
+        best = peer;
+      }
+    }
+    return best;
+  }
+
+  function syncProximityPmBtn() {
+    nearbyPeer = getNearestPeer();
+    if (!pmNearbyBtn) return;
+    if (!nearbyPeer) {
+      pmNearbyBtn.hidden = true;
+      return;
+    }
+    const name = (nearbyPeer.profile && nearbyPeer.profile.name) || 'Visitor';
+    if (pmNearbyLabel) pmNearbyLabel.textContent = `Message ${name} (Private)`;
+    pmNearbyBtn.hidden = false;
+  }
+
+  if (pmNearbyBtn) pmNearbyBtn.addEventListener('click', () => { if (nearbyPeer) openPrivateChat(nearbyPeer); });
+  if (pmCloseBtn && pmDialog) pmCloseBtn.addEventListener('click', () => pmDialog.close());
+  if (pmForm) {
+    pmForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!activePmPeer || !pmInput) return;
+      const text = pmInput.value.trim();
+      if (!text) return;
+      pmInput.value = '';
+      presence.sendPrivateChat(activePmPeer.id, text);
+    });
+  }
 
   const WORLD_PLACES = [
     { id: 'yatai', name: 'Yatai Tea Stall', short: 'Yatai', x: 0, z: 2.5, color: '#e26c56' },
@@ -742,6 +827,21 @@
         renderer.showPlayerChat(msg.text);
       }
     },
+    onPrivateChat: (msg) => {
+      if (!msg || !msg.text) return;
+      const mine = msg.fromId === presence.selfId;
+      const peerId = mine ? msg.targetId : msg.fromId;
+      const list = privateThreads.get(peerId) || [];
+      list.push({ fromName: msg.fromName || 'Visitor', text: msg.text, mine });
+      if (list.length > 40) list.shift();
+      privateThreads.set(peerId, list);
+      if (pmDialog && pmDialog.open && activePmPeer && activePmPeer.id === peerId) {
+        renderPmThread(peerId);
+      } else if (!mine) {
+        audio.playChime();
+        showWhisper(`Private message from ${msg.fromName || 'Visitor'} — click Message to reply!`);
+      }
+    },
     onInteract: (msg) => {
       if (!msg) return;
       if (msg.targetId === presence.selfId) {
@@ -1089,9 +1189,11 @@
     if (enterTrainBtn) enterTrainBtn.addEventListener('click', triggerTrainTravel);
     syncTrainPill();
     syncWorldMap();
+    syncProximityPmBtn();
     window.setInterval(() => {
       syncTrainPill();
       syncWorldMap();
+      syncProximityPmBtn();
     }, 250);
   }
 
