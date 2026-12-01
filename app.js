@@ -49,6 +49,15 @@
   const trainPillText = document.getElementById('train-pill-text');
   const enterTrainBtn = document.getElementById('enter-train-btn');
   const enterTrainLabel = document.getElementById('enter-train-label');
+  const minimapCanvas = document.getElementById('minimap-canvas');
+  const minimapDirBtn = document.getElementById('minimap-dir-btn');
+  const minimapDirText = document.getElementById('minimap-dir-text');
+  const mapOpenBtn = document.getElementById('map-open-btn');
+  const mapDialog = document.getElementById('map-dialog');
+  const mapCloseBtn = document.getElementById('map-close-btn');
+  const fullmapCanvas = document.getElementById('fullmap-canvas');
+  const mapPlacesGrid = document.getElementById('map-places-grid');
+  const mapWaypointNote = document.getElementById('map-waypoint-note');
   const whisperToast = document.getElementById('whisper-toast');
   const chatFeed = document.getElementById('chat-feed');
 
@@ -129,6 +138,216 @@
   setupDialogOutsideClose(optionsDialog);
   setupDialogOutsideClose(menuDialog);
   setupDialogOutsideClose(libraryDialog);
+  if (mapDialog) setupDialogOutsideClose(mapDialog);
+
+  const WORLD_PLACES = [
+    { id: 'yatai', name: 'Yatai Tea Stall', short: 'Yatai', x: 0, z: 2.5, color: '#e26c56' },
+    { id: 'library', name: 'Hillside Library', short: 'Library', x: 13.5, z: -5.5, color: '#d49a56' },
+    { id: 'bakery', name: 'Seaside Bakery', short: 'Bakery', x: 17.9, z: -13.5, color: '#38b2c4' },
+    { id: 'vending', name: 'Sakura Vending', short: 'Vending', x: -10.8, z: -6.2, color: '#f28ca8' },
+    { id: 'crossing', name: 'Kamakura Station', short: 'Station', x: 7.2, z: -20.2, color: '#ecc648' },
+    { id: 'pier', name: 'Seaside Pier', short: 'Pier', x: 26.5, z: 2.0, color: '#4c96d7' },
+    { id: 'city', name: 'West Harbor City', short: 'City', x: -56.0, z: -4.0, color: '#94a3b8' },
+    { id: 'forest', name: 'Emerald Forest', short: 'Forest', x: 4.0, z: 36.0, color: '#46a868' },
+    { id: 'mountains', name: 'Alpine Mountains', short: 'Mountains', x: -34.0, z: 33.0, color: '#7dd3fc' }
+  ];
+  let activeWaypoint = null;
+
+  function getDirectionInfo(fromX, fromZ, toX, toZ) {
+    const dx = toX - fromX;
+    const dz = toZ - fromZ;
+    const dist = Math.round(Math.hypot(dx, dz));
+    if (dist <= 3) return { arrow: '●', label: 'Here', dist };
+    const angle = Math.atan2(dz, dx);
+    const dirs = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
+    const idx = ((Math.round(angle / (Math.PI / 4)) % 8) + 8) % 8;
+    return { arrow: dirs[idx], label: `${dirs[idx]} ${dist}m`, dist };
+  }
+
+  function drawWorldMap(canvasEl, showLabels) {
+    if (!canvasEl) return;
+    const ctx = canvasEl.getContext('2d');
+    if (!ctx) return;
+    const cw = canvasEl.width;
+    const ch = canvasEl.height;
+    // Map world bounds x: [-86..62] (148), z: [-32..62] (94)
+    const toMx = (wx) => ((wx + 86) / 148) * cw;
+    const toMy = (wz) => ((wz + 32) / 94) * ch;
+
+    ctx.clearRect(0, 0, cw, ch);
+    // Meadow land
+    ctx.fillStyle = '#3f6e49';
+    ctx.fillRect(0, 0, cw, ch);
+    // North Sea & East Harbor Ocean
+    ctx.fillStyle = '#1e78a6';
+    ctx.fillRect(0, 0, cw, toMy(-23));
+    ctx.fillRect(toMx(21.5), toMy(-23), cw - toMx(21.5), ch - toMy(-23));
+    // Wooden Pier
+    ctx.fillStyle = '#b48252';
+    ctx.fillRect(toMx(23.2), toMy(-20), toMx(29.8) - toMx(23.2), toMy(13.5) - toMy(-20));
+    // SW Alpine Mountains
+    ctx.fillStyle = '#4e6785';
+    ctx.fillRect(toMx(-72), toMy(22), toMx(-24) - toMx(-72), toMy(58) - toMy(22));
+    ctx.fillStyle = '#dcebfa';
+    ctx.fillRect(toMx(-62), toMy(40), toMx(-48) - toMx(-62), toMy(52) - toMy(40));
+    // Southern Emerald Forest & Stream
+    ctx.fillStyle = '#284f34';
+    ctx.fillRect(toMx(-20), toMy(20), toMx(21) - toMx(-20), toMy(58) - toMy(20));
+    ctx.fillStyle = '#2498b2';
+    ctx.fillRect(toMx(-22), toMy(37.5), toMx(21) - toMx(-22), toMy(41.5) - toMy(37.5));
+    // West Harbor City
+    ctx.fillStyle = '#525d6d';
+    ctx.fillRect(toMx(-78), toMy(-18), toMx(-42) - toMx(-78), toMy(12) - toMy(-18));
+    // Coastal Rail Line
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = showLabels ? 2 : 1.2;
+    ctx.beginPath();
+    ctx.moveTo(0, toMy(-23));
+    ctx.lineTo(cw, toMy(-23));
+    ctx.stroke();
+
+    // Moving Yellow Express Train
+    const dock = typeof fpRenderer.getTrainDockState === 'function' ? fpRenderer.getTrainDockState() : null;
+    if (dock) {
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(toMx(dock.trainX) - 5, toMy(-23) - 2.5, 10, 5);
+    }
+
+    // Place Pins & Labels
+    ctx.font = showLabels ? '600 11px Space Grotesk, sans-serif' : '600 8px Space Grotesk, sans-serif';
+    ctx.textAlign = 'center';
+    for (const pl of WORLD_PLACES) {
+      const px = toMx(pl.x);
+      const py = toMy(pl.z);
+      ctx.fillStyle = pl.color;
+      ctx.beginPath();
+      ctx.arc(px, py, showLabels ? 4.5 : 2.8, 0, Math.PI * 2);
+      ctx.fill();
+      if (activeWaypoint && activeWaypoint.id === pl.id) {
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      if (showLabels) {
+        ctx.fillStyle = 'rgba(10, 18, 28, 0.78)';
+        ctx.fillText(pl.name, px + 1, py - 7);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText(pl.name, px, py - 8);
+      } else {
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText(pl.short, px, py - 5);
+      }
+    }
+
+    // Player Position & Facing Pointer + Waypoint Line
+    const ax = fpRenderer.avatar.x;
+    const az = fpRenderer.avatar.z;
+    const pmx = toMx(ax);
+    const pmy = toMy(az);
+    if (activeWaypoint) {
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = showLabels ? 2 : 1.5;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(pmx, pmy);
+      ctx.lineTo(toMx(activeWaypoint.x), toMy(activeWaypoint.z));
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.save();
+    ctx.translate(pmx, pmy);
+    ctx.rotate(-fpRenderer.avatar.bodyYaw);
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.moveTo(0, -6);
+    ctx.lineTo(4.5, 5);
+    ctx.lineTo(0, 2.5);
+    ctx.lineTo(-4.5, 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function setWaypoint(place, walkNow = false) {
+    activeWaypoint = place;
+    if (walkNow && place) {
+      if (viewMode === '2d') setViewMode('3d-third');
+      fpRenderer.setWalkTarget(place.x, place.z);
+      if (mapDialog && mapDialog.open) mapDialog.close();
+      showWhisper(`Heading toward ${place.name}! Follow the yellow pointer on the map.`);
+    }
+    syncWorldMap();
+  }
+
+  function renderMapPlacesList() {
+    if (!mapPlacesGrid) return;
+    mapPlacesGrid.innerHTML = '';
+    const ax = fpRenderer.avatar.x;
+    const az = fpRenderer.avatar.z;
+    for (const pl of WORLD_PLACES) {
+      const info = getDirectionInfo(ax, az, pl.x, pl.z);
+      const card = document.createElement('div');
+      card.className = 'menu-card';
+      const meta = document.createElement('div');
+      meta.className = 'menu-card-info';
+      const title = document.createElement('div');
+      title.className = 'menu-card-title';
+      title.textContent = `${pl.name} (${info.label})`;
+      const desc = document.createElement('div');
+      desc.className = 'menu-card-desc';
+      desc.textContent = `Coords: X ${Math.round(pl.x)}, Z ${Math.round(pl.z)}`;
+      meta.appendChild(title);
+      meta.appendChild(desc);
+
+      const actions = document.createElement('div');
+      actions.className = 'place-actions';
+      const pointBtn = document.createElement('button');
+      pointBtn.type = 'button';
+      pointBtn.className = 'dock-btn' + (activeWaypoint && activeWaypoint.id === pl.id ? ' is-active' : '');
+      pointBtn.textContent = 'Point';
+      pointBtn.addEventListener('click', () => {
+        setWaypoint(pl, false);
+        renderMapPlacesList();
+      });
+      const goBtn = document.createElement('button');
+      goBtn.type = 'button';
+      goBtn.className = 'dock-btn is-active';
+      goBtn.textContent = 'Go';
+      goBtn.addEventListener('click', () => setWaypoint(pl, true));
+      actions.appendChild(pointBtn);
+      actions.appendChild(goBtn);
+
+      card.appendChild(meta);
+      card.appendChild(actions);
+      mapPlacesGrid.appendChild(card);
+    }
+  }
+
+  function syncWorldMap() {
+    drawWorldMap(minimapCanvas, false);
+    if (mapDialog && mapDialog.open) {
+      drawWorldMap(fullmapCanvas, true);
+    }
+    if (minimapDirText) {
+      if (activeWaypoint) {
+        const info = getDirectionInfo(fpRenderer.avatar.x, fpRenderer.avatar.z, activeWaypoint.x, activeWaypoint.z);
+        minimapDirText.textContent = `${info.arrow} ${activeWaypoint.short} · ${info.dist}m`;
+      } else {
+        minimapDirText.textContent = `${fpRenderer.currentArea || 'Yatai Meadow'} · Map`;
+      }
+    }
+  }
+
+  function openWorldMap() {
+    if (!mapDialog) return;
+    renderMapPlacesList();
+    drawWorldMap(fullmapCanvas, true);
+    mapDialog.showModal();
+  }
+  if (mapOpenBtn) mapOpenBtn.addEventListener('click', openWorldMap);
+  if (minimapCanvas) minimapCanvas.addEventListener('click', openWorldMap);
+  if (minimapDirBtn) minimapDirBtn.addEventListener('click', openWorldMap);
+  if (mapCloseBtn && mapDialog) mapCloseBtn.addEventListener('click', () => mapDialog.close());
 
   const LIBRARY_BOOKS = [
     {
@@ -869,7 +1088,11 @@
     trainPill.addEventListener('click', triggerTrainTravel);
     if (enterTrainBtn) enterTrainBtn.addEventListener('click', triggerTrainTravel);
     syncTrainPill();
-    window.setInterval(syncTrainPill, 250);
+    syncWorldMap();
+    window.setInterval(() => {
+      syncTrainPill();
+      syncWorldMap();
+    }, 250);
   }
 
   function handleSceneHit(hit) {
