@@ -511,6 +511,7 @@
       this.bellRingTimer = 0;
       this.catPurrTimer = 0;
       this.teaServedTimer = 0;
+      this.isCooking = false;
 
       this.inputVx = 0;
       this.inputVy = 0;
@@ -742,6 +743,10 @@
     setPlayerProfile(profile) {
       if (!profile) return;
       this.player.profile = Object.assign({}, this.player.profile, profile);
+    }
+
+    setCooking(on) {
+      this.isCooking = Boolean(on);
     }
 
     setInputVector(vx, vy) {
@@ -1186,7 +1191,9 @@
         }
       }
 
-      if (this.teaServedTimer > 0) {
+      if (this.isCooking) {
+        this.owner.action = (this.owner.timer % 2.4) < 1.3 ? 'pour' : 'wipe';
+      } else if (this.teaServedTimer > 0) {
         this.owner.action = this.teaServedTimer > 1.2 ? 'pour' : 'wave';
       } else if (someoneNearCounter && (this.owner.timer % 6) < 1.6) {
         this.owner.action = 'wave';

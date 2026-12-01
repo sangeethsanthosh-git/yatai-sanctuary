@@ -25,6 +25,7 @@
       this.onPresence = handlers.onPresence || (() => {});
       this.onChat = handlers.onChat || (() => {});
       this.onInteract = handlers.onInteract || (() => {});
+      this.onOrderEvent = handlers.onOrderEvent || (() => {});
 
       this.tabId = getTabSessionId();
       this.selfId = this.tabId;
@@ -186,6 +187,8 @@
             this.onChat(msg);
           } else if (msg.type === 'interact') {
             this.onInteract(msg);
+          } else if (msg.type === 'order_started' || msg.type === 'order_rejected' || msg.type === 'order_ready') {
+            this.onOrderEvent(msg);
           }
         });
 
@@ -407,6 +410,14 @@
           chat: clean
         });
       }
+    }
+
+    sendOrder(itemId) {
+      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        this.ws.send(JSON.stringify({ type: 'order', itemId }));
+        return true;
+      }
+      return false;
     }
 
     sendInteract(targetId, kind = 'wave') {

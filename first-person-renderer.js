@@ -1,9 +1,8 @@
 /**
- * HD-2D Pixel-Art First-Person Renderer (440x240)
- * Replaces blocky cubes with a cohesive Ghibli-inspired pixel-art diorama:
- * Bayer-dithered cumulus clouds in the 3D sky, soft dithered meadow with swaying 3D grass tufts,
- * rounded shaded pixel-art trees & potted shrubs, detailed 32x32 stall textures,
- * and hand-proportioned pixel-art avatars matching the 2D world.
+ * HD-2D Pixel-Art 3D Renderer (440x240)
+ * Supports BOTH:
+ *  - 'third': 3D Full-Body mode (shows your own customized avatar walking/sitting in 3D!)
+ *  - 'fpv':   3D First-Person View (eye-level camera with held cup/dish!)
  */
 (function (global) {
   'use strict';
@@ -57,7 +56,6 @@
     ];
   }
 
-  // Higher-resolution 32x32 procedural pixel textures for crisp stall craftsmanship
   function makeTextures() {
     const tex = {};
     const mk = (fn) => {
@@ -78,7 +76,7 @@
 
     tex.redPlank = mk((x, y) => {
       if (x % 5 === 0) return 0.74;
-      if (y < 2) return 0.68; // shadow under counter overhang
+      if (y < 2) return 0.68;
       if (y === 31) return 0.78;
       return ((x + y * 7) % 19 === 0) ? 0.93 : 1.02;
     });
@@ -89,26 +87,17 @@
       return (y % 6 === 0) ? 0.9 : 1.06;
     });
 
+    // Clean warm paper menu card (no messy hash noise; readable UI handles full menu)
     tex.poster = mk((x, y) => {
-      if (x <= 1 || x >= 30 || y <= 1 || y >= 30) return 0.84;
-      // Vertical Japanese calligraphy strokes
-      const col = x >= 11 && x <= 20;
-      const stroke =
-        (col && y >= 5 && y <= 24 && ((x === 15 || x === 16) && (y % 6 !== 0))) ||
-        (y === 8 && x >= 9 && x <= 22) ||
-        (y === 15 && x >= 10 && x <= 21) ||
-        (y === 22 && x >= 9 && x <= 22);
-      if (stroke) return 0.16;
+      if (x === 0 || x === 31 || y === 0 || y === 31) return 0.82;
+      if (y >= 6 && y <= 22 && x >= 7 && x <= 24 && (y === 7 || y === 13 || y === 19)) return 0.35;
       return 1.0;
     });
 
     tex.banner = mk((x, y) => {
-      if (x <= 1 || x >= 30) return 0.86;
-      const stroke =
-        (y >= 4 && y <= 9 && (y === 5 || (x >= 10 && x <= 21 && (x === 15 || x === 16)))) ||
-        (y >= 13 && y <= 19 && (y === 14 || y === 18 || x === 12 || x === 19)) ||
-        (y >= 23 && y <= 29 && (y === 25 || (x >= 11 && x <= 20 && (x === 15 || x === 16))));
-      if (stroke) return 0.14;
+      if (x <= 1 || x >= 30) return 0.88;
+      // Clean decorative vertical stripe emblem
+      if (x >= 13 && x <= 18 && y >= 5 && y <= 26 && (y % 7 !== 0)) return 0.24;
       return 1.0;
     });
 
@@ -128,12 +117,15 @@
       this.buf32 = new Uint32Array(this.imageData.data.buffer);
       this.zBuf = new Float32Array(W * H);
 
-      this.cam = {
+      this.perspective = 'third'; // 'third' (Full Body) | 'fpv' (First-Person)
+      this.isCooking = false;
+
+      // Physical avatar state in 3D meadow
+      this.avatar = {
         x: 0,
-        y: 1.52,
-        z: 4.8,
+        y: 0,
+        z: 3.4,
         yaw: 0,
-        pitch: 0.04,
         vy: 0,
         grounded: true,
         sitting: false,
@@ -141,10 +133,18 @@
         walkBob: 0
       };
 
+      // Rendered camera state (follows avatar either at eye-level or behind shoulder)
+      this.cam = {
+        x: 0,
+        y: 1.85,
+        z: 6.0,
+        yaw: 0,
+        pitch: -0.06
+      };
+
       this.inputMove = { fwd: 0, strafe: 0 };
       this.inputTurn = 0;
 
-      // Rounded Ghibli pixel trees around the meadow perimeter
       this.trees = [
         { x: -6.8, z: -4.8, h: 3.6, r: 1.5 },
         { x: 7.4, z: -4.2, h: 3.9, r: 1.6 },
@@ -154,7 +154,6 @@
         { x: 4.8, z: -8.6, h: 3.3, r: 1.35 }
       ];
 
-      // Scattered swaying grass tufts & wildflowers in 3D meadow
       this.tufts = [];
       for (let i = 0; i < 65; i++) {
         const angle = (i * 2.39996) % (Math.PI * 2);
@@ -166,12 +165,10 @@
           x: tx,
           z: tz,
           phase: i * 0.7,
-          hasFlower: i % 4 === 0,
-          flowerKind: i % 3
+          hasFlower: i % 4 === 0
         });
       }
 
-      // Low rustic wooden fence posts
       this.fencePosts = [];
       for (let x = -11; x <= 11; x += 2.2) {
         if (Math.abs(x) > 1.8) this.fencePosts.push({ x, z: -10.5 });
@@ -180,36 +177,68 @@
         this.fencePosts.push({ x: -11, z });
         this.fencePosts.push({ x: 11, z });
       }
+
+      this._syncCameraFromAvatar();
+    }
+
+    setPerspective(mode) {
+      if (mode !== 'third' && mode !== 'fpv') return;
+      this.perspective = mode;
+      this.cam.pitch = mode === 'third' ? -0.08 : 0.03;
+      this._syncCameraFromAvatar();
+    }
+
+    setCooking(cooking) {
+      this.isCooking = Boolean(cooking);
     }
 
     syncFrom2DPlayer() {
       const pose = this.twoD.getPlayerPose();
       if (pose.sitting) {
-        this.cam.sitting = true;
-        this.cam.x = -1.35;
-        this.cam.z = 1.35;
-        this.cam.y = 1.08;
-        this.cam.yaw = -0.35;
+        this.avatar.sitting = true;
+        this.avatar.x = -1.35;
+        this.avatar.z = 1.35;
+        this.avatar.y = 0;
+        this.avatar.yaw = -0.25;
       } else {
-        this.cam.sitting = false;
-        this.cam.x = Math.max(-10.2, Math.min(10.2, (pose.x - 220) * 0.05));
-        this.cam.z = Math.max(-9.5, Math.min(10.2, (pose.y - 198) * 0.25 + 1.2));
-        this.cam.y = 1.52;
-        this.cam.yaw = this.cam.z > 0 ? 0 : Math.PI;
+        this.avatar.sitting = false;
+        this.avatar.x = Math.max(-10.2, Math.min(10.2, (pose.x - 220) * 0.05));
+        this.avatar.z = Math.max(-9.5, Math.min(10.2, (pose.y - 198) * 0.25 + 1.2));
+        this.avatar.y = 0;
+        this.avatar.yaw = this.avatar.z > 0 ? 0 : Math.PI;
       }
+      this._syncCameraFromAvatar();
     }
 
     syncTo2DPlayer() {
       const p = this.twoD.player;
-      if (this.cam.sitting) {
+      if (this.avatar.sitting) {
         this.twoD.setPlayerSitting(true);
       } else {
         p.sitting = false;
-        p.x = Math.max(22, Math.min(418, 220 + this.cam.x / 0.05));
-        p.y = Math.max(198, Math.min(232, 198 + (this.cam.z - 1.2) / 0.25));
-        p.dir = Math.sin(this.cam.yaw) <= 0 ? 1 : -1;
+        p.x = Math.max(22, Math.min(418, 220 + this.avatar.x / 0.05));
+        p.y = Math.max(198, Math.min(232, 198 + (this.avatar.z - 1.2) / 0.25));
+        p.dir = Math.sin(this.avatar.yaw) <= 0 ? 1 : -1;
         p.walking = this.inputMove.fwd !== 0 || this.inputMove.strafe !== 0;
-        p.walkPhase = this.cam.bobPhase;
+        p.walkPhase = this.avatar.bobPhase;
+      }
+    }
+
+    _syncCameraFromAvatar() {
+      this.cam.yaw = this.avatar.yaw;
+      if (this.perspective === 'fpv') {
+        const eyeH = this.avatar.sitting ? 1.08 : 1.52;
+        this.cam.x = this.avatar.x;
+        this.cam.z = this.avatar.z;
+        this.cam.y = this.avatar.y + eyeH + this.avatar.walkBob;
+      } else {
+        const dist = 3.35;
+        const sinY = Math.sin(this.avatar.yaw);
+        const cosY = Math.cos(this.avatar.yaw);
+        this.cam.x = Math.max(-11.2, Math.min(11.2, this.avatar.x + sinY * dist));
+        this.cam.z = Math.max(-11.2, Math.min(11.8, this.avatar.z + cosY * dist));
+        const baseH = this.avatar.sitting ? 1.55 : 1.72;
+        this.cam.y = Math.max(0.75, this.avatar.y + baseH - this.cam.pitch * 1.1);
       }
     }
 
@@ -217,46 +246,48 @@
       this.inputMove.fwd = fwd;
       this.inputMove.strafe = strafe;
       this.inputTurn = turn;
-      if ((fwd !== 0 || strafe !== 0) && this.cam.sitting) {
-        this.cam.sitting = false;
-        this.cam.z += 0.55;
-        this.cam.y = 1.52;
+      if ((fwd !== 0 || strafe !== 0) && this.avatar.sitting) {
+        this.avatar.sitting = false;
+        this.avatar.z += 0.55;
+        this.avatar.y = 0;
       }
     }
 
     lookBy(dYaw, dPitch) {
-      this.cam.yaw += dYaw;
-      this.cam.pitch = Math.max(-0.55, Math.min(0.65, this.cam.pitch + dPitch));
+      this.avatar.yaw += dYaw;
+      this.cam.pitch = Math.max(-0.48, Math.min(0.45, this.cam.pitch + dPitch));
+      this._syncCameraFromAvatar();
     }
 
     jump() {
-      if (this.cam.sitting) {
-        this.cam.sitting = false;
-        this.cam.z += 0.55;
-        this.cam.y = 1.52;
+      if (this.avatar.sitting) {
+        this.avatar.sitting = false;
+        this.avatar.z += 0.55;
+        this.avatar.y = 0;
         return;
       }
-      if (this.cam.grounded) {
-        this.cam.vy = 4.2;
-        this.cam.grounded = false;
+      if (this.avatar.grounded) {
+        this.avatar.vy = 4.2;
+        this.avatar.grounded = false;
       }
     }
 
     setSitting(sitting) {
-      this.cam.sitting = Boolean(sitting);
-      if (this.cam.sitting) {
-        this.cam.x = -1.35;
-        this.cam.z = 1.35;
-        this.cam.y = 1.08;
-        this.cam.yaw = -0.35;
-        this.cam.vy = 0;
-        this.cam.grounded = true;
+      this.avatar.sitting = Boolean(sitting);
+      if (this.avatar.sitting) {
+        this.avatar.x = -1.35;
+        this.avatar.z = 1.35;
+        this.avatar.y = 0;
+        this.avatar.yaw = -0.25;
+        this.avatar.vy = 0;
+        this.avatar.grounded = true;
       } else {
-        this.cam.y = 1.52;
-        if (Math.hypot(this.cam.x + 1.35, this.cam.z - 1.35) < 0.8) {
-          this.cam.z = 2.05;
+        this.avatar.y = 0;
+        if (Math.hypot(this.avatar.x + 1.35, this.avatar.z - 1.35) < 0.8) {
+          this.avatar.z = 2.05;
         }
       }
+      this._syncCameraFromAvatar();
       this.syncTo2DPlayer();
     }
 
@@ -275,7 +306,7 @@
         const vx = tx - this.cam.x;
         const vz = tz - this.cam.z;
         const proj = vx * rx + vz * rz;
-        if (proj < 0 || proj > 6.5) return Infinity;
+        if (proj < 0 || proj > 8.5) return Infinity;
         const perp = Math.abs(vx * rz - vz * rx);
         return perp <= radius ? proj : Infinity;
       };
@@ -283,18 +314,18 @@
       for (const peer of this.twoD.remotePeersMap.values()) {
         const wx = (peer.x - 220) * 0.05;
         const wz = (peer.y - 198) * 0.25 + 1.2;
-        if (testSpot(wx, wz, 0.75) < 5.5) {
+        if (testSpot(wx, wz, 0.75) < 7.5) {
           return { kind: 'peer', peer };
         }
       }
 
       const targets = [
         { kind: 'cat', x: 1.85, z: 1.05, r: 0.55 },
-        { kind: 'bell', x: -2.6, z: 0.95, r: 0.75 },
+        { kind: 'bell', x: -2.65, z: 0.95, r: 0.75 },
         { kind: 'chime', x: -1.7, z: 0.9, r: 0.55 },
         { kind: 'lantern', x: -0.65, z: 0.85, r: 0.55 },
         { kind: 'bench', x: -1.35, z: 1.35, r: 0.65 },
-        { kind: 'tea', x: 0.1, z: 0.35, r: 1.45 }
+        { kind: 'tea', x: 0.1, z: 0.35, r: 1.5 }
       ];
 
       let best = { kind: 'sky', dist: Infinity };
@@ -310,14 +341,14 @@
       if (dt <= 0) return;
 
       if (this.inputTurn !== 0) {
-        this.cam.yaw += this.inputTurn * 2.1 * dt;
+        this.avatar.yaw += this.inputTurn * 2.1 * dt;
       }
 
       const moveSpeed = 3.6;
-      const sinY = Math.sin(this.cam.yaw);
-      const cosY = Math.cos(this.cam.yaw);
+      const sinY = Math.sin(this.avatar.yaw);
+      const cosY = Math.cos(this.avatar.yaw);
 
-      if ((this.inputMove.fwd !== 0 || this.inputMove.strafe !== 0) && !this.cam.sitting) {
+      if ((this.inputMove.fwd !== 0 || this.inputMove.strafe !== 0) && !this.avatar.sitting) {
         const f = this.inputMove.fwd;
         const s = this.inputMove.strafe;
         const mag = Math.hypot(f, s) || 1;
@@ -327,32 +358,33 @@
         const dx = (-sinY * nf + cosY * ns) * moveSpeed * dt;
         const dz = (-cosY * nf - sinY * ns) * moveSpeed * dt;
 
-        let nx = Math.max(-10.2, Math.min(10.2, this.cam.x + dx));
-        let nz = Math.max(-9.8, Math.min(10.2, this.cam.z + dz));
+        let nx = Math.max(-10.2, Math.min(10.2, this.avatar.x + dx));
+        let nz = Math.max(-9.8, Math.min(10.2, this.avatar.z + dz));
 
         if (nx > -1.75 && nx < 1.75 && nz > -0.95 && nz < 0.95) {
-          if (Math.abs(this.cam.x) >= 1.75) nx = this.cam.x;
-          if (Math.abs(this.cam.z) >= 0.95) nz = this.cam.z;
+          if (Math.abs(this.avatar.x) >= 1.75) nx = this.avatar.x;
+          if (Math.abs(this.avatar.z) >= 0.95) nz = this.avatar.z;
         }
 
-        this.cam.x = nx;
-        this.cam.z = nz;
-        this.cam.bobPhase += dt * 9.5;
-        this.cam.walkBob = Math.sin(this.cam.bobPhase) * 0.032;
+        this.avatar.x = nx;
+        this.avatar.z = nz;
+        this.avatar.bobPhase += dt * 9.5;
+        this.avatar.walkBob = Math.sin(this.avatar.bobPhase) * 0.032;
       } else {
-        this.cam.walkBob *= 0.82;
+        this.avatar.walkBob *= 0.82;
       }
 
-      if (!this.cam.sitting && !this.cam.grounded) {
-        this.cam.y += this.cam.vy * dt;
-        this.cam.vy -= 12.5 * dt;
-        if (this.cam.y <= 1.52) {
-          this.cam.y = 1.52;
-          this.cam.vy = 0;
-          this.cam.grounded = true;
+      if (!this.avatar.sitting && !this.avatar.grounded) {
+        this.avatar.y += this.avatar.vy * dt;
+        this.avatar.vy -= 12.5 * dt;
+        if (this.avatar.y <= 0) {
+          this.avatar.y = 0;
+          this.avatar.vy = 0;
+          this.avatar.grounded = true;
         }
       }
 
+      this._syncCameraFromAvatar();
       this.syncTo2DPlayer();
     }
 
@@ -360,7 +392,7 @@
 
     _toCam(wx, wy, wz, sinY, cosY, sinP, cosP) {
       const dx = wx - this.cam.x;
-      const dy = wy - (this.cam.y + this.cam.walkBob);
+      const dy = wy - this.cam.y;
       const dz = wz - this.cam.z;
 
       const rx = dx * cosY - dz * sinY;
@@ -513,27 +545,15 @@
 
     _drawBox(x0, y0, z0, x1, y1, z1, baseRgb, tex, camRot, horizonY, lanternOn) {
       const cx = this.cam.x;
-      const cy = this.cam.y + this.cam.walkBob;
+      const cy = this.cam.y;
       const cz = this.cam.z;
 
-      if (cz > z1) {
-        this._drawQuad3D([[x0, y1, z1], [x1, y1, z1], [x1, y0, z1], [x0, y0, z1]], shadeRgb(baseRgb, 1.0), tex, camRot, horizonY, lanternOn);
-      }
-      if (cz < z0) {
-        this._drawQuad3D([[x1, y1, z0], [x0, y1, z0], [x0, y0, z0], [x1, y0, z0]], shadeRgb(baseRgb, 0.86), tex, camRot, horizonY, lanternOn);
-      }
-      if (cx > x1) {
-        this._drawQuad3D([[x1, y1, z1], [x1, y1, z0], [x1, y0, z0], [x1, y0, z1]], shadeRgb(baseRgb, 0.92), tex, camRot, horizonY, lanternOn);
-      }
-      if (cx < x0) {
-        this._drawQuad3D([[x0, y1, z0], [x0, y1, z1], [x0, y0, z1], [x0, y0, z0]], shadeRgb(baseRgb, 0.84), tex, camRot, horizonY, lanternOn);
-      }
-      if (cy > y1) {
-        this._drawQuad3D([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], shadeRgb(baseRgb, 1.08), tex, camRot, horizonY, lanternOn);
-      }
-      if (cy < y0) {
-        this._drawQuad3D([[x0, y0, z1], [x1, y0, z1], [x1, y0, z0], [x0, y0, z0]], shadeRgb(baseRgb, 0.7), tex, camRot, horizonY, lanternOn);
-      }
+      if (cz > z1) this._drawQuad3D([[x0, y1, z1], [x1, y1, z1], [x1, y0, z1], [x0, y0, z1]], shadeRgb(baseRgb, 1.0), tex, camRot, horizonY, lanternOn);
+      if (cz < z0) this._drawQuad3D([[x1, y1, z0], [x0, y1, z0], [x0, y0, z0], [x1, y0, z0]], shadeRgb(baseRgb, 0.86), tex, camRot, horizonY, lanternOn);
+      if (cx > x1) this._drawQuad3D([[x1, y1, z1], [x1, y1, z0], [x1, y0, z0], [x1, y0, z1]], shadeRgb(baseRgb, 0.92), tex, camRot, horizonY, lanternOn);
+      if (cx < x0) this._drawQuad3D([[x0, y1, z0], [x0, y1, z1], [x0, y0, z1], [x0, y0, z0]], shadeRgb(baseRgb, 0.84), tex, camRot, horizonY, lanternOn);
+      if (cy > y1) this._drawQuad3D([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], shadeRgb(baseRgb, 1.08), tex, camRot, horizonY, lanternOn);
+      if (cy < y0) this._drawQuad3D([[x0, y0, z1], [x1, y0, z1], [x1, y0, z0], [x0, y0, z0]], shadeRgb(baseRgb, 0.7), tex, camRot, horizonY, lanternOn);
     }
 
     _drawBillboardSprite(wx, wyBottom, wz, worldW, worldH, drawFn, camRot, horizonY) {
@@ -593,7 +613,9 @@
       this._drawStallArchitecture(pal, t, camRot, horizonY, lanternOn);
       this._drawPixelArtDioramaSprites(pal, t, camRot, horizonY, lanternOn);
       this._draw3DWeather(pal, t);
-      this._drawFirstPersonOverlay(pal, t);
+      if (this.perspective === 'fpv') {
+        this._drawFirstPersonOverlay(pal, t);
+      }
 
       this.ctx.putImageData(this.imageData, 0, 0);
     }
@@ -618,11 +640,9 @@
         }
       }
 
-      // Billowing Ghibli cumulus clouds across the 3D horizon sky (rotating with yaw!)
       const cloudShift = Math.round(this.cam.yaw * 140 + Math.sin(t * 0.14) * 6);
       const puffs = this.twoD.cloudPuffs;
-      const minY = 0;
-      for (let y = minY; y < skyLimit; y++) {
+      for (let y = 0; y < skyLimit; y++) {
         const virtualCloudY = 202 - (skyLimit - y) * 1.28;
         const bRow = BAYER4[y & 3];
         for (let x = 0; x < W; x++) {
@@ -650,7 +670,6 @@
         }
       }
 
-      // Sun or Moon
       const sunDir = { x: -0.45, y: 0.36, z: -0.82 };
       const cCel = {
         x: sunDir.x * camRot.cosY - sunDir.z * camRot.sinY,
@@ -687,8 +706,7 @@
         }
       }
 
-      // Soft painterly Bayer-dithered meadow ground (no blocky Minecraft grid!)
-      const eyeH = this.cam.y + this.cam.walkBob;
+      const eyeH = this.cam.y;
       const sinY = camRot.sinY;
       const cosY = camRot.cosY;
       const fogCol = this._fogRgb;
@@ -710,7 +728,6 @@
         const bRow = BAYER4[y & 3];
 
         for (let x = 0; x < W; x++) {
-          // Organic gentle grass wave noise + winding earth path
           const pathOffset = Math.sin(wz * 0.65) * 0.25;
           const isPath = Math.abs(wx - pathOffset) < 0.62 && wz > 0.8 && wz < 8.5;
           const dither = (bRow[x & 3] - 7.5) / 26;
@@ -727,7 +744,6 @@
             rgb = pal.grassMid;
           }
 
-          // Soft stall ground shadow
           if (Math.abs(wx) < 1.8 && Math.abs(wz) < 1.05) {
             rgb = lerpRgb(rgb, pal.grassDark, 0.45);
           }
@@ -758,21 +774,16 @@
       const box = (x0, y0, z0, x1, y1, z1, rgb, tex) =>
         this._drawBox(x0, y0, z0, x1, y1, z1, rgb, tex, camRot, horizonY, lanternOn);
 
-      // 4 Corner Posts
       box(-1.62, 0, -0.78, -1.48, 2.22, -0.64, pal.woodDark, TEXTURES.wood);
       box(1.48, 0, -0.78, 1.62, 2.22, -0.64, pal.woodDark, TEXTURES.wood);
       box(-1.62, 0, 0.64, -1.48, 2.22, 0.78, pal.woodDark, TEXTURES.wood);
       box(1.48, 0, 0.64, 1.62, 2.22, 0.78, pal.woodDark, TEXTURES.wood);
 
-      // Lower Red Wooden Panel & Two White Calligraphy Posters
       box(-1.5, 0.16, -0.68, 1.5, 1.05, 0.7, pal.redPanel, TEXTURES.redPlank);
       box(-0.56, 0.36, 0.7, -0.08, 0.92, 0.72, [242, 237, 224], TEXTURES.poster);
       box(0.08, 0.36, 0.7, 0.56, 0.92, 0.72, [238, 232, 218], TEXTURES.poster);
 
-      // Counter Ledge
       box(-1.68, 1.04, -0.76, 1.68, 1.15, 0.88, pal.woodHi, TEXTURES.wood);
-
-      // Back Interior Wall + Red Hanging Sign
       box(-1.5, 1.15, -0.72, 1.5, 2.22, -0.62, [34, 46, 48], TEXTURES.wood);
       box(0.72, 1.48, -0.62, 1.25, 2.02, -0.58, pal.redPanel, TEXTURES.poster);
 
@@ -781,54 +792,95 @@
       box(-0.34, 1.15, 0.28, -0.02, 1.4, 0.56, [172, 96, 62], TEXTURES.solid);
       box(0.42, 1.15, 0.22, 0.92, 1.36, 0.54, pal.woodMid, TEXTURES.wood);
 
-      // Slanted/Layered Thatched Plank Roof
       box(-1.92, 2.22, -0.95, 1.92, 2.38, 1.05, pal.woodMid, TEXTURES.roof);
       box(-1.72, 2.38, -0.78, 1.72, 2.48, 0.88, pal.woodHi, TEXTURES.roof);
       if (pal.snowCover > 0.2) {
         box(-1.94, 2.4, -0.96, 1.94, 2.54, 1.06, [242, 248, 255], TEXTURES.solid);
       }
 
-      // Hanging Paper Lantern
       const lanternCol = lanternOn ? [255, 204, 96] : [218, 202, 174];
       box(-0.76, 1.74, 0.75, -0.54, 2.06, 0.94, lanternCol, TEXTURES.solid);
 
-      // Tall Nobori Banner Pole & Fluttering Calligraphy Banner
       box(1.98, 0, 0.72, 2.06, 2.42, 0.8, pal.woodMid, TEXTURES.wood);
       const sway = Math.sin(t * pal.windSpeed) * 0.07;
       box(2.06, 0.65, 0.74 + sway, 2.72, 2.32, 0.78 + sway, pal.bannerBg, TEXTURES.banner);
 
-      // Wooden Bench on Left
       box(-1.72, 0.36, 1.14, -0.98, 0.45, 1.54, pal.woodHi, TEXTURES.wood);
       box(-1.64, 0, 1.2, -1.52, 0.36, 1.48, pal.woodDark, TEXTURES.wood);
       box(-1.18, 0, 1.2, -1.06, 0.36, 1.48, pal.woodDark, TEXTURES.wood);
 
-      // Low rustic fence posts
       for (const fp of this.fencePosts) {
         box(fp.x - 0.08, 0, fp.z - 0.08, fp.x + 0.08, 0.7, fp.z + 0.08, pal.woodDark, TEXTURES.wood);
       }
     }
 
-    _drawPixelArtDioramaSprites(pal, t, camRot, horizonY, lanternOn) {
-      const windPhase = t * pal.windSpeed;
+    _drawPlayerAvatarBillboard(wx, wy, wz, prof, walking, walkPhase, sitting, camRot, horizonY) {
+      const jacket = hexToRgb(prof.outfitColor || '#d6604e');
+      const jacketShade = shadeRgb(jacket, 0.76);
+      const hair = hexToRgb(prof.hairColor || '#241c1a');
+      const stride = walking ? Math.sin(walkPhase || 0) * 0.1 : 0;
+      const gender = prof.gender || 'neutral';
 
-      // 1. Rounded Ghibli Pixel Trees (NO Minecraft cubes!)
-      for (const tr of this.trees) {
-        this._drawBillboardSprite(tr.x, 0, tr.z, tr.r * 2.2, tr.h, (u, v) => {
-          // Trunk
-          if (v > 0.56) {
-            if (Math.abs(u - 0.5) < 0.09) {
-              return u < 0.48 ? pal.woodHi : pal.woodDark;
-            }
+      let hat = prof.hat || 'auto';
+      if (hat === 'auto') {
+        if (this.twoD.targetSeason === 'winter') hat = 'beanie';
+        else if (this.twoD.targetSeason === 'summer') hat = 'straw';
+        else hat = 'none';
+      }
+
+      this._drawBillboardSprite(wx, wy, wz, 0.62, sitting ? 1.22 : 1.56, (u, v) => {
+        if (v < 0.32) {
+          if (hat === 'straw' && v < 0.12 && u > 0.12 && u < 0.88) return [232, 204, 132];
+          if (hat === 'beanie' && v < 0.13 && u > 0.24 && u < 0.76) {
+            return v < 0.04 && Math.abs(u - 0.5) < 0.08 ? [245, 248, 252] : lerpRgb(jacket, [240, 240, 245], 0.35);
+          }
+          if (hat === 'cap') {
+            if (v < 0.11 && u > 0.25 && u < 0.86) return lerpRgb(jacket, [255, 255, 255], 0.25);
+            if (v >= 0.08 && v < 0.13 && u >= 0.65 && u <= 0.9) return lerpRgb(jacket, [20, 24, 32], 0.2);
+          }
+          if (hat === 'ribbon' && v >= 0.04 && v <= 0.12 && u >= 0.2 && u <= 0.34) return [236, 98, 128];
+          if (u < 0.27 || u > 0.73) {
+            if (gender === 'feminine' && v > 0.12 && (u > 0.2 && u < 0.8)) return hair;
             return null;
           }
-          // Multi-cluster rounded canopy puffs
-          const puffs = [
-            [0.5, 0.32, 0.32],
-            [0.3, 0.44, 0.24],
-            [0.7, 0.44, 0.24],
-            [0.42, 0.2, 0.22],
-            [0.6, 0.22, 0.2]
-          ];
+          if (v < 0.11) return hair;
+          if (Math.abs(v - 0.21) < 0.025 && (Math.abs(u - 0.41) < 0.045 || Math.abs(u - 0.59) < 0.045)) {
+            return [28, 24, 24];
+          }
+          return [236, 188, 148];
+        }
+        if (v < 0.68) {
+          const inArmL = u >= 0.12 && u < 0.26 && v >= 0.34 && v < 0.62;
+          const inArmR = u > 0.74 && u <= 0.88 && v >= 0.34 && v < 0.62;
+          if (inArmL || inArmR) {
+            return v > 0.54 ? [236, 188, 148] : jacketShade;
+          }
+          if (u >= 0.26 && u <= 0.74) {
+            if (gender === 'feminine' && v > 0.54) return jacketShade;
+            return u > 0.58 ? jacketShade : jacket;
+          }
+          return null;
+        }
+        const leftLeg = Math.abs(u - (0.39 + stride)) < 0.095;
+        const rightLeg = Math.abs(u - (0.61 - stride)) < 0.095;
+        if (leftLeg || rightLeg) {
+          return v > 0.9 ? [32, 28, 30] : [46, 54, 68];
+        }
+        return null;
+      }, camRot, horizonY);
+    }
+
+    _drawPixelArtDioramaSprites(pal, t, camRot, horizonY) {
+      const windPhase = t * pal.windSpeed;
+
+      // 1. Rounded Pixel Trees
+      for (const tr of this.trees) {
+        this._drawBillboardSprite(tr.x, 0, tr.z, tr.r * 2.2, tr.h, (u, v) => {
+          if (v > 0.56) {
+            if (Math.abs(u - 0.5) < 0.09) return u < 0.48 ? pal.woodHi : pal.woodDark;
+            return null;
+          }
+          const puffs = [[0.5, 0.32, 0.32], [0.3, 0.44, 0.24], [0.7, 0.44, 0.24], [0.42, 0.2, 0.22], [0.6, 0.22, 0.2]];
           let inside = false;
           let shade = -1;
           for (const [cx, cy, rad] of puffs) {
@@ -842,17 +894,13 @@
             }
           }
           if (!inside) return null;
-          if (this.twoD.targetSeason === 'spring') {
-            return shade > 0.35 ? [255, 224, 236] : (shade > -0.1 ? [248, 178, 206] : [206, 126, 162]);
-          }
-          if (pal.snowCover > 0.4) {
-            return shade > 0.2 ? [242, 248, 255] : (shade > -0.2 ? [196, 218, 236] : pal.leafDark);
-          }
+          if (this.twoD.targetSeason === 'spring') return shade > 0.35 ? [255, 224, 236] : (shade > -0.1 ? [248, 178, 206] : [206, 126, 162]);
+          if (pal.snowCover > 0.4) return shade > 0.2 ? [242, 248, 255] : (shade > -0.2 ? [196, 218, 236] : pal.leafDark);
           return shade > 0.32 ? pal.leafHi : (shade > -0.12 ? pal.leafMid : pal.leafDark);
         }, camRot, horizonY);
       }
 
-      // 2. Swaying Meadow Grass Tufts & Wildflowers
+      // 2. Swaying Grass Tufts & Wildflowers
       for (const tf of this.tufts) {
         const dCam = Math.hypot(tf.x - this.cam.x, tf.z - this.cam.z);
         if (dCam > 9.5) continue;
@@ -871,32 +919,25 @@
         }, camRot, horizonY);
       }
 
-      // 3. Rounded Terracotta Potted Shrubs (matching 2D pixel art!)
-      const pots = [
-        [-1.95, 0.95, 0.65],
-        [2.05, 0.95, 0.72],
-        [2.52, 0.88, 0.56]
-      ];
+      // 3. Rounded Potted Shrubs
+      const pots = [[-1.95, 0.95, 0.65], [2.05, 0.95, 0.72], [2.52, 0.88, 0.56]];
       for (const [px, pz, s] of pots) {
         this._drawBillboardSprite(px, 0, pz, s, s * 1.15, (u, v) => {
           if (v > 0.6) {
             const halfW = v < 0.7 ? 0.36 : 0.28;
-            if (Math.abs(u - 0.5) < halfW) {
-              return u < 0.44 ? pal.potHi : (u > 0.62 ? pal.potDark : pal.potMid);
-            }
+            if (Math.abs(u - 0.5) < halfW) return u < 0.44 ? pal.potHi : (u > 0.62 ? pal.potDark : pal.potMid);
             return null;
           }
           const d = Math.hypot(u - 0.5, v - 0.35);
-          if (d <= 0.34) {
-            return (u + v < 0.78) ? pal.leafHi : (d > 0.24 ? pal.leafDark : pal.leafMid);
-          }
+          if (d <= 0.34) return (u + v < 0.78) ? pal.leafHi : (d > 0.24 ? pal.leafDark : pal.leafMid);
           return null;
         }, camRot, horizonY);
       }
 
-      // 4. Shop Owner behind the counter
-      const ownerBob = Math.sin(t * 2.5) * 0.025;
-      this._drawBillboardSprite(0.25, 1.08 + ownerBob, -0.05, 0.58, 0.88, (u, v) => {
+      // 4. Shop Owner behind counter (waves / cooks actively while 30s dish is cooking!)
+      const cookingShift = this.isCooking ? Math.sin(t * 9) * 0.06 : 0;
+      const ownerBob = Math.sin(t * (this.isCooking ? 7 : 2.5)) * 0.025;
+      this._drawBillboardSprite(0.25 + cookingShift, 1.08 + ownerBob, -0.05, 0.58, 0.88, (u, v) => {
         if (v < 0.35) {
           if (u < 0.28 || u > 0.72) return null;
           if (v < 0.1) return [36, 28, 26];
@@ -909,7 +950,7 @@
         return [48, 74, 102];
       }, camRot, horizonY);
 
-      // 5. Calico Stall Cat
+      // 5. Calico Cat
       this._drawBillboardSprite(1.85, 0, 1.05, 0.4, 0.4, (u, v) => {
         if (v < 0.22) {
           if ((u > 0.22 && u < 0.36) || (u > 0.64 && u < 0.78)) return u < 0.5 ? [214, 132, 62] : [54, 42, 36];
@@ -921,77 +962,54 @@
         return [242, 236, 222];
       }, camRot, horizonY);
 
-      // 6. Teal Bicycle parked left of stall
-      this._drawBillboardSprite(-2.65, 0, 0.95, 1.45, 1.0, (u, v) => {
-        const w1 = Math.hypot((u - 0.24) * 1.45, (v - 0.7) * 1.0);
-        const w2 = Math.hypot((u - 0.76) * 1.45, (v - 0.7) * 1.0);
-        if ((w1 > 0.24 && w1 < 0.32) || (w2 > 0.24 && w2 < 0.32)) return [32, 38, 42];
-        if (w1 <= 0.06 || w2 <= 0.06) return [160, 172, 180];
-        // Spokes
-        if ((w1 < 0.25 && (Math.abs(u - 0.24) < 0.015 || Math.abs(v - 0.7) < 0.02)) ||
-            (w2 < 0.25 && (Math.abs(u - 0.76) < 0.015 || Math.abs(v - 0.7) < 0.02))) {
-          return [140, 152, 160];
+      // 6. Clean, Crisp Bicycle Silhouette (thin tires, clear frame tubes, baskets & saddle)
+      this._drawBillboardSprite(-2.72, 0, 0.95, 1.48, 0.95, (u, v) => {
+        const w1 = Math.hypot((u - 0.22) * 1.48, (v - 0.72) * 0.95);
+        const w2 = Math.hypot((u - 0.78) * 1.48, (v - 0.72) * 0.95);
+        // Clean thin tires
+        if ((w1 > 0.21 && w1 < 0.255) || (w2 > 0.21 && w2 < 0.255)) return [28, 34, 38];
+        if (w1 <= 0.04 || w2 <= 0.04) return [180, 190, 198];
+        if ((w1 < 0.21 && (Math.abs(u - 0.22) < 0.01 || Math.abs(v - 0.72) < 0.014)) ||
+            (w2 < 0.21 && (Math.abs(u - 0.78) < 0.01 || Math.abs(v - 0.72) < 0.014))) {
+          return [156, 168, 176];
         }
-        // Step-through frame + handlebar + seat
-        const bar1 = v > 0.42 && v < 0.48 && u > 0.28 && u < 0.68;
-        const bar2 = Math.abs((u - 0.24) * 0.8 - (v - 0.7)) < 0.05 && u > 0.24 && u < 0.5;
-        const fork = Math.abs((u - 0.76) * 2.1 + (v - 0.7)) < 0.06 && v > 0.25 && v < 0.72;
-        if (bar1 || bar2 || fork) return pal.bikeMid;
-        if (u > 0.36 && u < 0.48 && v > 0.32 && v < 0.38) return [66, 42, 28]; // saddle
-        if (u > 0.14 && u < 0.34 && v > 0.24 && v < 0.42) return [84, 58, 38]; // rear basket
-        if (u > 0.68 && u < 0.84 && v > 0.28 && v < 0.44) return [72, 82, 88]; // front basket
+        // Frame bars
+        const stay = Math.abs((v - 0.72) + (u - 0.22) * 1.1) < 0.025 && u >= 0.22 && u <= 0.44;
+        const down = Math.abs((v - 0.72) + (u - 0.46) * 0.95) < 0.025 && u >= 0.46 && u <= 0.7;
+        const fork = Math.abs((u - 0.78) * 2.2 + (v - 0.72)) < 0.045 && v >= 0.24 && v <= 0.72;
+        const topBar = v > 0.47 && v < 0.51 && u >= 0.36 && u <= 0.68;
+        if (stay || down || fork || topBar) return pal.bikeHi;
+        // Saddle & handlebars
+        if (u >= 0.38 && u <= 0.47 && v >= 0.36 && v <= 0.41) return [72, 46, 30];
+        if (u >= 0.64 && u <= 0.74 && v >= 0.22 && v <= 0.27) return [42, 46, 52];
+        // Rear woven crate & front wire basket
+        if (u >= 0.12 && u <= 0.31 && v >= 0.32 && v <= 0.48) return [92, 62, 40];
+        if (u >= 0.71 && u <= 0.85 && v >= 0.3 && v <= 0.45) return [84, 94, 100];
         return null;
       }, camRot, horizonY);
 
-      // 7. Hand-proportioned Pixel-Art Avatars for Connected Online Players!
+      // 7. Your Own Full-Body Customized Avatar (shown in 3D Full-Body mode!)
+      if (this.perspective === 'third') {
+        const walking = this.inputMove.fwd !== 0 || this.inputMove.strafe !== 0;
+        this._drawPlayerAvatarBillboard(
+          this.avatar.x,
+          this.avatar.y + (this.avatar.sitting ? 0.34 : 0),
+          this.avatar.z,
+          this.twoD.player.profile,
+          walking,
+          this.avatar.bobPhase,
+          this.avatar.sitting,
+          camRot,
+          horizonY
+        );
+      }
+
+      // 8. Connected Remote Online Players
       for (const peer of this.twoD.remotePeersMap.values()) {
         const wx = (peer.x - 220) * 0.05;
         const wz = (peer.y - 198) * 0.25 + 1.2;
         const wy = peer.sitting ? 0.34 : 0;
-        const prof = peer.profile || {};
-        const jacket = hexToRgb(prof.outfitColor || '#d6604e');
-        const jacketShade = shadeRgb(jacket, 0.76);
-        const hair = hexToRgb(prof.hairColor || '#241c1a');
-        const stride = peer.walking ? Math.sin(peer.walkPhase || 0) * 0.1 : 0;
-        const gender = prof.gender || 'neutral';
-
-        this._drawBillboardSprite(wx, wy, wz, 0.62, peer.sitting ? 1.22 : 1.56, (u, v) => {
-          // Head & hair (0..0.32)
-          if (v < 0.32) {
-            // Straw hat / Beanie / Cap
-            if (v < 0.12 && prof.hat === 'straw' && u > 0.12 && u < 0.88) return [232, 204, 132];
-            if (u < 0.27 || u > 0.73) {
-              if (gender === 'feminine' && v > 0.12 && (u > 0.2 && u < 0.8)) return hair;
-              return null;
-            }
-            if (v < 0.11) return hair;
-            if (Math.abs(v - 0.21) < 0.025 && (Math.abs(u - 0.41) < 0.045 || Math.abs(u - 0.59) < 0.045)) {
-              return [28, 24, 24]; // eyes
-            }
-            return [236, 188, 148]; // skin
-          }
-          // Torso & arms (0.32..0.68)
-          if (v < 0.68) {
-            // Left/Right arms with swinging hands
-            const inArmL = u >= 0.12 && u < 0.26 && v >= 0.34 && v < 0.62;
-            const inArmR = u > 0.74 && u <= 0.88 && v >= 0.34 && v < 0.62;
-            if (inArmL || inArmR) {
-              return v > 0.54 ? [236, 188, 148] : jacketShade;
-            }
-            if (u >= 0.26 && u <= 0.74) {
-              if (gender === 'feminine' && v > 0.54) return jacketShade;
-              return u > 0.58 ? jacketShade : jacket;
-            }
-            return null;
-          }
-          // Legs & shoes (0.68..1.0)
-          const leftLeg = Math.abs(u - (0.39 + stride)) < 0.095;
-          const rightLeg = Math.abs(u - (0.61 - stride)) < 0.095;
-          if (leftLeg || rightLeg) {
-            return v > 0.9 ? [32, 28, 30] : [46, 54, 68];
-          }
-          return null;
-        }, camRot, horizonY);
+        this._drawPlayerAvatarBillboard(wx, wy, wz, peer.profile || {}, peer.walking, peer.walkPhase, peer.sitting, camRot, horizonY);
       }
     }
 
@@ -1048,7 +1066,7 @@
 
       if (this.twoD.player.hasCup) {
         const cupX = W - 54;
-        const cupY = H - 34 + Math.round(this.cam.walkBob * 45);
+        const cupY = H - 34 + Math.round(this.avatar.walkBob * 45);
         for (let dy = 0; dy < 18; dy++) {
           for (let dx = 0; dx < 18; dx++) {
             const px = cupX + dx;
@@ -1082,25 +1100,25 @@
       const cosP = Math.cos(this.cam.pitch);
 
       const list = [];
+      const pushProjected = (id, wx, wz, sitting, name, chat, isYou) => {
+        const wy = sitting ? 1.45 : 1.75;
+        const c = this._toCam(wx, wy, wz, sinY, cosY, sinP, cosP);
+        if (c.z <= 0.4 || c.z > 18) return;
+        const vx = W * 0.5 + (c.x / c.z) * FOCAL;
+        const vy = horizonY - (c.y / c.z) * FOCAL;
+        if (vx < 10 || vx > W - 10 || vy < 8 || vy > H - 8) return;
+        list.push({ id, sx: offX + vx * scale, sy: offY + vy * scale, name, chat, isYou });
+      };
+
+      if (this.perspective === 'third') {
+        const you = this.twoD.player;
+        pushProjected('you', this.avatar.x, this.avatar.z, this.avatar.sitting, you.profile.name, you.chat, true);
+      }
+
       for (const peer of this.twoD.remotePeersMap.values()) {
         const wx = (peer.x - 220) * 0.05;
         const wz = (peer.y - 198) * 0.25 + 1.2;
-        const wy = peer.sitting ? 1.45 : 1.75;
-        const c = this._toCam(wx, wy, wz, sinY, cosY, sinP, cosP);
-        if (c.z <= 0.4 || c.z > 18) continue;
-
-        const vx = W * 0.5 + (c.x / c.z) * FOCAL;
-        const vy = horizonY - (c.y / c.z) * FOCAL;
-        if (vx < 10 || vx > W - 10 || vy < 8 || vy > H - 8) continue;
-
-        list.push({
-          id: peer.id,
-          sx: offX + vx * scale,
-          sy: offY + vy * scale,
-          name: (peer.profile && peer.profile.name) || 'Traveler',
-          chat: peer.chat || null,
-          isYou: false
-        });
+        pushProjected(peer.id, wx, wz, peer.sitting, (peer.profile && peer.profile.name) || 'Traveler', peer.chat, false);
       }
       return list;
     }

@@ -17,6 +17,17 @@ const ALLOWED_EMOTES = new Set(['tea', 'rain', 'calm', 'cat', 'wave']);
 const ALLOWED_GENDERS = new Set(['neutral', 'feminine', 'masculine']);
 const ALLOWED_HATS = new Set(['auto', 'none', 'straw', 'beanie', 'ribbon', 'cap']);
 const DEFAULT_COLORS = ['#d6604e', '#4a8a98', '#daa848', '#846ca6', '#609a70', '#c96f8b'];
+const MENU_ITEMS = {
+  hojicha: 'Roasted Hojicha Tea',
+  matcha: 'Warm Matcha Latte',
+  yuzu: 'Ginger Yuzu Tea',
+  ramune: 'Iced Ramune Soda',
+  ramen: 'Shoyu Ramen Bowl',
+  takoyaki: 'Takoyaki (6pc)',
+  taiyaki: 'Taiyaki Red Bean',
+  nikuman: 'Steamed Pork Bun',
+  mochi: 'Matcha Mochi'
+};
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -77,6 +88,9 @@ function makeEphemeralPlayer(tabId) {
     emoteAt: 0,
     chat: null,
     chatAt: 0,
+    orderUntil: 0,
+    orderItem: null,
+    orderTimer: null,
     lastSeenAt: Date.now()
   };
 }
@@ -280,6 +294,10 @@ server.on('upgrade', (req, socket) => {
   let lastInteractAt = 0;
 
   const cleanup = () => {
+    if (player.orderTimer) {
+      clearTimeout(player.orderTimer);
+      player.orderTimer = null;
+    }
     if (clients.delete(socket)) {
       broadcastPresence();
     }
@@ -382,6 +400,55 @@ server.on('upgrade', (req, socket) => {
             break;
           }
         }
+      } else if (data.type === 'order') {
+        const itemId = sanitizeText(data.itemId, 24);
+        const itemName = MENU_ITEMS[itemId];
+        if (!itemName) continue;
+        if (player.orderUntil > now) {
+          socket.write(
+            encodeWsFrame(
+              JSON.stringify({
+                type: 'order_rejected',
+                remainingMs: player.orderUntil - now,
+                itemName: player.orderItem
+              })
+            )
+          );
+          continue;
+        }
+
+        const durationMs = 30000;
+        player.orderUntil = now + durationMs;
+        player.orderItem = itemName;
+        socket.write(
+          encodeWsFrame(
+            JSON.stringify({
+              type: 'order_started',
+              itemId,
+              itemName,
+              durationMs
+            })
+          )
+        );
+
+        player.orderTimer = setTimeout(() => {
+          player.orderTimer = null;
+          player.orderUntil = 0;
+          player.orderItem = null;
+          if (!clients.has(socket) || socket.destroyed) return;
+          player.emote = 'tea';
+          player.emoteAt = Date.now();
+          socket.write(
+            encodeWsFrame(
+              JSON.stringify({
+                type: 'order_ready',
+                itemId,
+                itemName
+              })
+            )
+          );
+          broadcastPresence();
+        }, durationMs);
       }
     }
   });
