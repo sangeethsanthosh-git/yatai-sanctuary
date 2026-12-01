@@ -1,9 +1,24 @@
 /**
  * Ephemeral Multiplayer Presence, Movement, Customization & Chat Client
- * Connects to wss://yatai-sanctuary.onrender.com/ws (or localhost /ws) with BroadcastChannel fallback.
+ * Uses a per-tab ephemeral sessionStorage ID to prevent duplicate ghosts on refresh/reconnect,
+ * sends immediate 'bye' on pagehide/beforeunload, and stops BroadcastChannel when WS is active.
  */
 (function (global) {
   'use strict';
+
+  function getTabSessionId() {
+    const key = 'yatai-tab-session-id';
+    try {
+      let id = window.sessionStorage.getItem(key);
+      if (!id) {
+        id = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+        window.sessionStorage.setItem(key, id);
+      }
+      return id;
+    } catch {
+      return Math.random().toString(36).slice(2, 10);
+    }
+  }
 
   class SanctuaryPresence {
     constructor(handlers) {
@@ -11,7 +26,8 @@
       this.onChat = handlers.onChat || (() => {});
       this.onInteract = handlers.onInteract || (() => {});
 
-      this.selfId = Math.random().toString(36).slice(2, 10);
+      this.tabId = getTabSessionId();
+      this.selfId = this.tabId;
       this.selfProfile = handlers.initialProfile || {
         name: 'Traveler',
         gender: 'neutral',
@@ -31,28 +47,69 @@
       this.tabPeers = new Map();
       this.lastMoveSent = 0;
       this.lastWasMoving = false;
+      this._retryTimer = null;
+      this._hb = null;
+      this._unloading = false;
 
+      this._bindUnloadHandlers();
       this._connect();
+    }
+
+    _bindUnloadHandlers() {
+      const leaveCleanly = () => {
+        this._unloading = true;
+        if (this._retryTimer) {
+          window.clearTimeout(this._retryTimer);
+          this._retryTimer = null;
+        }
+        if (this.ws) {
+          try {
+            if (this.ws.readyState === WebSocket.OPEN) {
+              this.ws.send('{"type":"bye"}');
+            }
+            this.ws.close(1000, 'bye');
+          } catch {
+            // Ignore close errors during unload
+          }
+          this.ws = null;
+        }
+        if (this.channel) {
+          try {
+            this.channel.postMessage({ kind: 'bye', id: this.tabId });
+          } catch {
+            // Ignore
+          }
+        }
+      };
+
+      window.addEventListener('pagehide', leaveCleanly);
+      window.addEventListener('beforeunload', leaveCleanly);
     }
 
     _resolveWsUrl() {
       const params = new URLSearchParams(window.location.search);
       const paramWs = params.get('ws');
+      let baseUrl = null;
       if (paramWs && (paramWs.startsWith('ws://') || paramWs.startsWith('wss://'))) {
-        return paramWs;
+        baseUrl = paramWs;
+      } else if (typeof global.YATAI_WS_URL === 'string' && global.YATAI_WS_URL.trim()) {
+        baseUrl = global.YATAI_WS_URL.trim();
+      } else {
+        const host = window.location.hostname;
+        if (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.onrender.com')) {
+          const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+          baseUrl = `${proto}//${window.location.host}/ws`;
+        } else {
+          baseUrl = 'wss://yatai-sanctuary.onrender.com/ws';
+        }
       }
-      if (typeof global.YATAI_WS_URL === 'string' && global.YATAI_WS_URL.trim()) {
-        return global.YATAI_WS_URL.trim();
-      }
-      const host = window.location.hostname;
-      if (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.onrender.com')) {
-        const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        return `${proto}//${window.location.host}/ws`;
-      }
-      return 'wss://yatai-sanctuary.onrender.com/ws';
+
+      const sep = baseUrl.includes('?') ? '&' : '?';
+      return `${baseUrl}${sep}tab=${encodeURIComponent(this.tabId)}`;
     }
 
     _connect() {
+      if (this._unloading) return;
       const wsUrl = this._resolveWsUrl();
       if (wsUrl) {
         this._connectWebSocket(wsUrl);
@@ -61,7 +118,29 @@
       }
     }
 
+    _stopTabPresence() {
+      if (this._hb) {
+        window.clearInterval(this._hb);
+        this._hb = null;
+      }
+      if (this.channel) {
+        try {
+          this.channel.postMessage({ kind: 'bye', id: this.tabId });
+          this.channel.close();
+        } catch {
+          // Ignore
+        }
+        this.channel = null;
+      }
+      this.tabPeers.clear();
+    }
+
     _connectWebSocket(wsUrl, isRetry = false) {
+      if (this._unloading) return;
+      if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
+        return;
+      }
+
       try {
         const ws = new WebSocket(wsUrl);
         this.ws = ws;
@@ -69,16 +148,22 @@
         let keepAlive = null;
 
         ws.addEventListener('open', () => {
+          if (this._unloading) {
+            ws.close(1000, 'bye');
+            return;
+          }
           opened = true;
           this.mode = 'live-ws';
-          // Sync chosen profile & starting pose right on connect
+          this._stopTabPresence();
+
           ws.send(JSON.stringify({ type: 'profile', profile: this.selfProfile }));
           ws.send(JSON.stringify(Object.assign({ type: 'move' }, this.selfPose)));
+
           keepAlive = window.setInterval(() => {
             if (ws.readyState === WebSocket.OPEN) {
               ws.send('{"type":"ping"}');
             }
-          }, 25000);
+          }, 15000);
         });
 
         ws.addEventListener('message', (event) => {
@@ -106,18 +191,24 @@
 
         ws.addEventListener('close', () => {
           if (keepAlive) window.clearInterval(keepAlive);
-          this.ws = null;
+          if (this.ws === ws) this.ws = null;
+          if (this._unloading) return;
+
           this._startTabPresence();
-          if (!opened && !isRetry) {
-            window.setTimeout(() => {
-              if (!this.ws) this._connectWebSocket(wsUrl, true);
-            }, 8000);
+          if (!isRetry) {
+            if (this._retryTimer) window.clearTimeout(this._retryTimer);
+            this._retryTimer = window.setTimeout(() => {
+              this._retryTimer = null;
+              if (!this.ws && !this._unloading) {
+                this._connectWebSocket(wsUrl, true);
+              }
+            }, opened ? 4000 : 8000);
           }
         });
 
         ws.addEventListener('error', () => {
           if (ws.readyState !== WebSocket.OPEN) {
-            ws.close();
+            try { ws.close(); } catch {}
           }
         });
       } catch {
@@ -126,7 +217,7 @@
     }
 
     _startTabPresence() {
-      if (this.channel) return;
+      if (this.channel || this._unloading) return;
       if (!('BroadcastChannel' in window)) {
         this.mode = 'solo';
         this.onPresence({ mode: 'solo', count: 1, peers: [] });
@@ -143,7 +234,7 @@
           Object.assign(
             {
               kind,
-              id: this.selfId,
+              id: this.tabId,
               x: this.selfPose.x,
               y: this.selfPose.y,
               dir: this.selfPose.dir,
@@ -187,7 +278,7 @@
 
       ch.addEventListener('message', (event) => {
         const msg = event.data;
-        if (!msg || msg.id === this.selfId) return;
+        if (!msg || msg.id === this.tabId) return;
         if (msg.kind === 'bye') {
           this.tabPeers.delete(msg.id);
           emitSnapshot();
@@ -223,8 +314,6 @@
         publish('ping');
         emitSnapshot();
       }, 3000);
-
-      window.addEventListener('beforeunload', () => publish('bye'));
     }
 
     sendProfile(profile) {
@@ -234,7 +323,7 @@
       } else if (this.channel) {
         this.channel.postMessage({
           kind: 'profile',
-          id: this.selfId,
+          id: this.tabId,
           x: this.selfPose.x,
           y: this.selfPose.y,
           dir: this.selfPose.dir,
@@ -248,7 +337,6 @@
     sendMove(pose) {
       const now = Date.now();
       const moving = Boolean(pose.walking);
-      // Send immediately when starting/stopping movement, or throttled ~16Hz while moving
       const stateChanged = moving !== this.lastWasMoving || pose.sitting !== this.selfPose.sitting;
       if (!stateChanged && !moving) return;
       if (!stateChanged && now - this.lastMoveSent < 60) return;
@@ -268,7 +356,7 @@
       } else if (this.channel) {
         this.channel.postMessage({
           kind: 'move',
-          id: this.selfId,
+          id: this.tabId,
           x: this.selfPose.x,
           y: this.selfPose.y,
           dir: this.selfPose.dir,
@@ -287,7 +375,7 @@
       } else if (this.channel) {
         this.channel.postMessage({
           kind: 'emote',
-          id: this.selfId,
+          id: this.tabId,
           x: this.selfPose.x,
           y: this.selfPose.y,
           dir: this.selfPose.dir,
@@ -309,7 +397,7 @@
       } else if (this.channel) {
         this.channel.postMessage({
           kind: 'chat',
-          id: this.selfId,
+          id: this.tabId,
           x: this.selfPose.x,
           y: this.selfPose.y,
           dir: this.selfPose.dir,
@@ -327,7 +415,7 @@
       } else if (this.channel) {
         this.channel.postMessage({
           kind: 'interact',
-          id: this.selfId,
+          id: this.tabId,
           x: this.selfPose.x,
           y: this.selfPose.y,
           dir: this.selfPose.dir,
@@ -335,7 +423,7 @@
           sitting: this.selfPose.sitting,
           profile: this.selfProfile,
           interact: {
-            fromId: this.selfId,
+            fromId: this.tabId,
             fromName: this.selfProfile.name,
             targetId,
             kind

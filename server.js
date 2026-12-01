@@ -59,13 +59,14 @@ function sanitizeProfile(raw, existing) {
   return { name, gender, outfitColor, hairColor, hat };
 }
 
-function makeEphemeralPlayer() {
+function makeEphemeralPlayer(tabId) {
   const id = crypto.randomBytes(4).toString('hex');
   const startLeft = Math.random() > 0.5;
   const x = startLeft ? 85 + Math.random() * 85 : 295 + Math.random() * 85;
   const y = 204 + Math.random() * 14;
   return {
     id,
+    tabId: tabId || id,
     x: Number(x.toFixed(1)),
     y: Number(y.toFixed(1)),
     dir: startLeft ? 1 : -1,
@@ -75,7 +76,8 @@ function makeEphemeralPlayer() {
     emote: null,
     emoteAt: 0,
     chat: null,
-    chatAt: 0
+    chatAt: 0,
+    lastSeenAt: Date.now()
   };
 }
 
@@ -256,7 +258,18 @@ server.on('upgrade', (req, socket) => {
     ].join('\r\n')
   );
 
-  const player = makeEphemeralPlayer();
+  const tabId = sanitizeText(reqUrl.searchParams.get('tab') || '', 24);
+  if (tabId) {
+    // Evict any lingering socket from the same browser tab (e.g. refresh or reconnect)
+    for (const [oldSocket, oldPlayer] of clients.entries()) {
+      if (oldPlayer.tabId === tabId) {
+        clients.delete(oldSocket);
+        try { oldSocket.destroy(); } catch {}
+      }
+    }
+  }
+
+  const player = makeEphemeralPlayer(tabId);
   clients.set(socket, player);
   broadcastPresence();
 
@@ -266,7 +279,14 @@ server.on('upgrade', (req, socket) => {
   let lastMoveAt = 0;
   let lastInteractAt = 0;
 
+  const cleanup = () => {
+    if (clients.delete(socket)) {
+      broadcastPresence();
+    }
+  };
+
   socket.on('data', (chunk) => {
+    player.lastSeenAt = Date.now();
     rxBuffer = Buffer.concat([rxBuffer, chunk]);
     const { messages, rest, tooLarge } = decodeWsFrames(rxBuffer);
     rxBuffer = rest;
@@ -277,6 +297,7 @@ server.on('upgrade', (req, socket) => {
 
     for (const msg of messages) {
       if (msg.opcode === 0x8) {
+        cleanup();
         socket.end();
         return;
       }
@@ -286,6 +307,10 @@ server.on('upgrade', (req, socket) => {
         pong[1] = msg.payload.length;
         msg.payload.copy(pong, 2);
         socket.write(pong);
+        continue;
+      }
+      if (msg.opcode === 0xa) {
+        // Pong frame received from client heartbeat
         continue;
       }
       if (msg.opcode !== 0x1) continue;
@@ -299,7 +324,13 @@ server.on('upgrade', (req, socket) => {
       if (!data || typeof data !== 'object') continue;
       const now = Date.now();
 
-      if (data.type === 'profile') {
+      if (data.type === 'bye') {
+        cleanup();
+        socket.end();
+        return;
+      } else if (data.type === 'ping') {
+        continue;
+      } else if (data.type === 'profile') {
         player.profile = sanitizeProfile(data.profile, player.profile);
         broadcastPresence();
       } else if (data.type === 'move') {
@@ -355,20 +386,32 @@ server.on('upgrade', (req, socket) => {
     }
   });
 
-  const cleanup = () => {
-    if (clients.delete(socket)) {
-      broadcastPresence();
-    }
-  };
-
   socket.on('close', cleanup);
+  socket.on('end', cleanup);
   socket.on('error', cleanup);
 });
 
+// Send WS ping & prune stale/ghost sockets + expired emotes/chat
+const WS_PING_FRAME = Buffer.from([0x89, 0x00]);
 setInterval(() => {
   const now = Date.now();
   let changed = false;
-  for (const state of clients.values()) {
+
+  for (const [socket, state] of clients.entries()) {
+    if (socket.destroyed || !socket.writable || now - state.lastSeenAt > 35000) {
+      clients.delete(socket);
+      try { socket.destroy(); } catch {}
+      changed = true;
+      continue;
+    }
+    try {
+      socket.write(WS_PING_FRAME);
+    } catch {
+      clients.delete(socket);
+      try { socket.destroy(); } catch {}
+      changed = true;
+      continue;
+    }
     if (state.emote && now - state.emoteAt > 5000) {
       state.emote = null;
       changed = true;
@@ -378,10 +421,10 @@ setInterval(() => {
       changed = true;
     }
   }
-  if (changed && clients.size > 0) {
+  if (changed) {
     broadcastPresence();
   }
-}, 2000);
+}, 8000);
 
 server.listen(PORT, () => {
   console.log(`Yatai Sanctuary listening on http://localhost:${PORT}`);
