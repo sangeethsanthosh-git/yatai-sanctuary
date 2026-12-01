@@ -56,7 +56,8 @@
 
   const autoCycleBtn = document.getElementById('auto-cycle-toggle');
   const motionToggleBtn = document.getElementById('motion-toggle');
-  const motionLabel = document.getElementById('motion-label');
+  const iconPause = document.getElementById('icon-pause');
+  const iconPlay = document.getElementById('icon-play');
   const lanternBtn = document.getElementById('lantern-toggle');
   const sitBtn = document.getElementById('sit-toggle');
 
@@ -308,7 +309,11 @@
   }
 
   function syncMotionButtonUI() {
-    motionLabel.textContent = userPaused ? 'Play' : 'Pause';
+    if (iconPause) iconPause.hidden = userPaused;
+    if (iconPlay) iconPlay.hidden = !userPaused;
+    motionToggleBtn.setAttribute('aria-pressed', String(userPaused));
+    motionToggleBtn.setAttribute('aria-label', userPaused ? 'Play animation' : 'Pause animation');
+    motionToggleBtn.title = userPaused ? 'Play' : 'Pause';
   }
 
   function syncSitUI() {

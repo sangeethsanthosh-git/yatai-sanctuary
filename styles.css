@@ -198,11 +198,16 @@ body {
   z-index: 3;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 0.55rem;
   pointer-events: none;
   transition: opacity 0.3s ease;
+}
+
+.hud-bottom {
+  align-items: center;
+  justify-content: flex-end;
 }
 
 .top-left-stack {
@@ -211,6 +216,30 @@ body {
   align-items: center;
   gap: 0.5rem;
   pointer-events: none;
+}
+
+.top-right-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.42rem;
+  pointer-events: none;
+}
+
+.icon-btn {
+  width: 30px;
+  height: 28px;
+  padding: 0;
+}
+
+.icon-btn svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
+.icon-btn svg[hidden] {
+  display: none;
 }
 
 .hud-pill,
