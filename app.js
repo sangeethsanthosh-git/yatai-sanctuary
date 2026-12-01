@@ -66,6 +66,10 @@
   const pmThread = document.getElementById('pm-thread');
   const pmForm = document.getElementById('pm-form');
   const pmInput = document.getElementById('pm-input');
+  const topRightStack = document.getElementById('top-right-stack');
+  const mobileTrayToggle = document.getElementById('mobile-tray-toggle');
+  const hudBottom = document.getElementById('hud-bottom');
+  const mobileChatToggle = document.getElementById('mobile-chat-toggle');
   const whisperToast = document.getElementById('whisper-toast');
   const chatFeed = document.getElementById('chat-feed');
 
@@ -433,6 +437,20 @@
   if (minimapCanvas) minimapCanvas.addEventListener('click', openWorldMap);
   if (minimapDirBtn) minimapDirBtn.addEventListener('click', openWorldMap);
   if (mapCloseBtn && mapDialog) mapCloseBtn.addEventListener('click', () => mapDialog.close());
+  if (mobileTrayToggle && topRightStack) {
+    mobileTrayToggle.addEventListener('click', () => {
+      const open = topRightStack.classList.toggle('is-open');
+      mobileTrayToggle.classList.toggle('is-open', open);
+      mobileTrayToggle.setAttribute('aria-expanded', String(open));
+    });
+  }
+  if (mobileChatToggle && hudBottom) {
+    mobileChatToggle.addEventListener('click', () => {
+      const open = hudBottom.classList.toggle('is-open');
+      mobileChatToggle.classList.toggle('is-open', open);
+      mobileChatToggle.setAttribute('aria-expanded', String(open));
+    });
+  }
 
   const LIBRARY_BOOKS = [
     {

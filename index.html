@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=35" />
+  <link rel="stylesheet" href="styles.css?v=36" />
 </head>
 <body data-season="summer" data-time="day" data-art="ghibi">
   <main class="sanctuary" id="sanctuary">
@@ -52,7 +52,10 @@
         </div>
       </div>
 
-      <div class="top-right-stack">
+      <div class="top-right-stack" id="top-right-stack">
+        <button type="button" class="mobile-tray-btn" id="mobile-tray-toggle" aria-expanded="false" aria-label="Controls menu" title="Controls">
+          <span>☰</span>
+        </button>
         <div class="hud-tools" role="toolbar" aria-label="View mode and sanctuary controls">
           <div class="view-switch" role="group" aria-label="Camera view">
             <button type="button" class="tool-btn is-active" data-view-btn="2d" aria-pressed="true">2D View</button>
@@ -143,8 +146,12 @@
       <span id="pm-nearby-label">Message Nearby Visitor</span>
     </button>
 
+    <button type="button" class="mobile-chat-btn" id="mobile-chat-toggle" aria-expanded="false" aria-label="Chat and emotes" title="Chat &amp; Emotes">
+      <span>💬</span>
+    </button>
+
     <!-- Bottom Chat & Emotes Bar -->
-    <footer class="hud-bottom">
+    <footer class="hud-bottom" id="hud-bottom">
       <div class="dock-group chat-dock">
         <form id="chat-form" class="chat-form">
           <label class="sr-only" for="chat-input">Chat with visitors</label>
@@ -378,10 +385,10 @@
     </div>
   </dialog>
 
-  <script src="scene-renderer.js?v=35"></script>
-  <script src="first-person-renderer.js?v=35"></script>
-  <script src="audio-engine.js?v=35"></script>
-  <script src="presence.js?v=35"></script>
-  <script src="app.js?v=35"></script>
+  <script src="scene-renderer.js?v=36"></script>
+  <script src="first-person-renderer.js?v=36"></script>
+  <script src="audio-engine.js?v=36"></script>
+  <script src="presence.js?v=36"></script>
+  <script src="app.js?v=36"></script>
 </body>
 </html>
