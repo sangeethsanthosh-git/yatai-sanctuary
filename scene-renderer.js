@@ -941,6 +941,27 @@
       return list;
     }
 
+    getSignOverlays() {
+      const { scale, offX, offY } = this._getViewportTransform();
+      const s = Math.max(0.65, Math.min(1.2, scale / 3.2));
+      const project = (id, vx, vy, kind, text, sub) => ({
+        id,
+        kind,
+        text,
+        sub,
+        sx: offX + vx * scale,
+        sy: offY + vy * scale,
+        scale: s
+      });
+
+      return [
+        project('sign-roof', 290 + OX, 121, 'roof', 'YATAI TEA & RAMEN', 'OPEN'),
+        project('sign-banner', 353 + OX, 150, 'banner', 'YATAI', 'FOOD & TEA'),
+        project('sign-poster-l', 283 + OX, 178, 'poster', 'TEA &', 'DRINKS'),
+        project('sign-poster-r', 302 + OX, 178, 'poster', 'HOT', 'FOOD')
+      ];
+    }
+
     triggerInteraction(kind, atX, atY) {
       if (kind === 'bell') {
         this.bellRingTimer = 1.4;
@@ -1890,14 +1911,6 @@
       const w = art[0].length;
       this.rect(x0, y0, w, h, bgRgb);
       this.line(x0 + w, y0 + 1, x0 + w, y0 + h, this._gradeProp([110, 34, 26], pal));
-      for (let r = 0; r < h; r++) {
-        const row = art[r];
-        for (let c = 0; c < w; c++) {
-          if (row[c] === '#') {
-            this.px(x0 + c, y0 + r, inkRgb);
-          }
-        }
-      }
       this.rect(x0 + 2, y0 + h - 4, 2, 2, this._gradeProp([194, 58, 42], pal));
     }
 
@@ -1917,7 +1930,6 @@
         const anchor = Math.min(1, ry / 14);
         const wave = Math.sin(windPhase * 1.35 - ry * 0.16) * pal.windAmp * anchor;
         const shift = Math.round(wave);
-        const artRow = BANNER_ART[ry];
 
         if (ry % 11 === 3) {
           this.hline(poleX + 1, bannerX + shift, bannerY + ry, pal.woodDark);
@@ -1930,10 +1942,6 @@
           const fold = Math.cos(windPhase * 1.35 - ry * 0.16);
           let rgb = fold < -0.25 && rx > 1 && rx < bw - 1 ? pal.bannerShade : pal.bannerBg;
           if (isEdge) rgb = pal.bannerShade;
-
-          if (rx >= 1 && rx <= 16 && artRow[rx - 1] === '#') {
-            rgb = pal.bannerInk;
-          }
           this.px(gx, gy, rgb);
         }
       }

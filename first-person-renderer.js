@@ -87,18 +87,15 @@
       return (y % 6 === 0) ? 0.9 : 1.06;
     });
 
-    // Clean warm paper menu card (no messy hash noise; readable UI handles full menu)
+    // Clean paper & cloth textures with subtle border + red hanko seal (real text renders crisply via sign overlay)
     tex.poster = mk((x, y) => {
-      if (x === 0 || x === 31 || y === 0 || y === 31) return 0.82;
-      if (y >= 6 && y <= 22 && x >= 7 && x <= 24 && (y === 7 || y === 13 || y === 19)) return 0.35;
-      return 1.0;
+      if (x === 0 || x === 31 || y === 0 || y === 31) return 0.86;
+      return ((x + y) % 13 === 0) ? 0.97 : 1.0;
     });
 
     tex.banner = mk((x, y) => {
-      if (x <= 1 || x >= 30) return 0.88;
-      // Clean decorative vertical stripe emblem
-      if (x >= 13 && x <= 18 && y >= 5 && y <= 26 && (y % 7 !== 0)) return 0.24;
-      return 1.0;
+      if (x <= 1 || x >= 30 || y <= 1 || y >= 30) return 0.9;
+      return ((x * 3 + y) % 17 === 0) ? 0.97 : 1.0;
     });
 
     tex.solid = mk(() => 1.0);
@@ -1121,6 +1118,47 @@
         pushProjected(peer.id, wx, wz, peer.sitting, (peer.profile && peer.profile.name) || 'Traveler', peer.chat, false);
       }
       return list;
+    }
+
+    getSignOverlays() {
+      // Only show front-facing stall signs when camera is in front of the stall
+      if (this.cam.z <= 0.72) return [];
+      const rect = this.canvas.getBoundingClientRect();
+      const scale = Math.max(rect.width / W, rect.height / H);
+      const offX = (rect.width - W * scale) * 0.5;
+      const offY = rect.height - H * scale;
+      const horizonY = Math.round(H * 0.5 + Math.sin(this.cam.pitch) * FOCAL);
+
+      const sinY = Math.sin(this.cam.yaw);
+      const cosY = Math.cos(this.cam.yaw);
+      const sinP = Math.sin(this.cam.pitch);
+      const cosP = Math.cos(this.cam.pitch);
+
+      const projectSign = (id, wx, wy, wz, kind, text, sub) => {
+        const c = this._toCam(wx, wy, wz, sinY, cosY, sinP, cosP);
+        if (c.z <= 0.8 || c.z > 14) return null;
+        const vx = W * 0.5 + (c.x / c.z) * FOCAL;
+        const vy = horizonY - (c.y / c.z) * FOCAL;
+        if (vx < -20 || vx > W + 20 || vy < -15 || vy > H + 15) return null;
+        const s = Math.max(0.55, Math.min(1.25, 3.2 / c.z));
+        return {
+          id,
+          kind,
+          text,
+          sub,
+          sx: offX + vx * scale,
+          sy: offY + vy * scale,
+          scale: s
+        };
+      };
+
+      const signs = [
+        projectSign('sign-roof', 0, 2.34, 1.07, 'roof', 'YATAI TEA & RAMEN', 'OPEN'),
+        projectSign('sign-banner', 2.39, 1.56, 0.8, 'banner', 'YATAI', 'FOOD & TEA'),
+        projectSign('sign-poster-l', -0.32, 0.65, 0.74, 'poster', 'TEA &', 'DRINKS'),
+        projectSign('sign-poster-r', 0.32, 0.65, 0.74, 'poster', 'HOT', 'FOOD')
+      ];
+      return signs.filter(Boolean);
     }
   }
 
