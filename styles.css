@@ -77,8 +77,6 @@ body {
   position: fixed;
   inset: 0;
   z-index: 0;
-  content-visibility: auto;
-  contain-intrinsic-size: auto none auto 100svh;
 }
 
 .pixel-canvas {

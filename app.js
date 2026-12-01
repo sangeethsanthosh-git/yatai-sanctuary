@@ -78,8 +78,7 @@
 
   let activeSeason = 'summer';
   let activeTimeOfDay = 'day';
-  let userPaused = reducedMotionQuery.matches;
-  let offscreenSkipped = false;
+  let userPaused = false;
   let tabHidden = document.hidden;
   let autoCycle = false;
   let autoCycleElapsed = 0;
@@ -125,7 +124,7 @@
     audio.setContextState(activeSeason, activeTimeOfDay);
     syncLanternUI();
 
-    if (userPaused || offscreenSkipped || tabHidden) {
+    if (userPaused || tabHidden) {
       renderer.update(0);
       renderer.render();
     }
@@ -147,7 +146,7 @@
     audio.setContextState(activeSeason, activeTimeOfDay);
     syncLanternUI();
 
-    if (userPaused || offscreenSkipped || tabHidden) {
+    if (userPaused || tabHidden) {
       renderer.update(0);
       renderer.render();
     }
@@ -168,7 +167,7 @@
   });
 
   function shouldRunLoop() {
-    return !userPaused && !offscreenSkipped && !tabHidden;
+    return !userPaused && !tabHidden;
   }
 
   function tick(now) {
@@ -177,11 +176,13 @@
       return;
     }
 
-    const dt = lastFrameTime ? Math.min(0.05, (now - lastFrameTime) / 1000) : 0.016;
+    const rawDt = lastFrameTime ? Math.min(0.05, (now - lastFrameTime) / 1000) : 0.016;
     lastFrameTime = now;
+    // Gently slow ambient motion instead of freezing when prefers-reduced-motion is enabled
+    const dt = reducedMotionQuery.matches ? rawDt * 0.35 : rawDt;
 
     if (autoCycle) {
-      autoCycleElapsed += dt;
+      autoCycleElapsed += rawDt;
       if (autoCycleElapsed >= AUTO_CYCLE_SECONDS) {
         autoCycleElapsed = 0;
         if (activeTimeOfDay === 'day') {
@@ -436,38 +437,15 @@
   });
   heroStage.addEventListener('pointerleave', () => renderer.setPointerParallax(0));
 
-  // Efficient off-screen & tab pause
-  if ('contentVisibility' in document.documentElement.style) {
-    heroStage.addEventListener('contentvisibilityautostatechange', (event) => {
-      offscreenSkipped = Boolean(event.skipped);
-      syncLoopState();
-    });
-  } else if ('IntersectionObserver' in window) {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          offscreenSkipped = !entry.isIntersecting;
-          syncLoopState();
-        }
-      },
-      { rootMargin: '200px' }
-    );
-    observer.observe(heroStage);
-  }
-
   document.addEventListener('visibilitychange', () => {
     tabHidden = document.hidden;
     syncLoopState();
   });
 
-  reducedMotionQuery.addEventListener('change', (event) => {
-    userPaused = event.matches;
-    if (userPaused) {
-      autoCycle = false;
-      autoCycleBtn.setAttribute('aria-pressed', 'false');
+  reducedMotionQuery.addEventListener('change', () => {
+    if (reducedMotionQuery.matches) {
+      renderer.setPointerParallax(0);
     }
-    syncMotionButtonUI();
-    syncLoopState();
   });
 
   syncMotionButtonUI();
