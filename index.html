@@ -8,9 +8,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=18" />
+  <link rel="stylesheet" href="styles.css?v=32" />
 </head>
-<body data-season="summer" data-time="day">
+<body data-season="summer" data-time="day" data-art="ghibi">
   <main class="sanctuary" id="sanctuary">
     <div class="sanctuary-stage" id="hero-stage">
       <canvas
@@ -34,9 +34,9 @@
           <span id="presence-text">1 visitor (you)</span>
         </div>
 
-        <button type="button" class="hud-pill train-pill" id="train-pill" title="Ride Enoden Coastal Train to the next place">
+        <button type="button" class="hud-pill train-pill" id="train-pill" title="Enter Yellow Express when docked at the station">
           <span class="train-dot" aria-hidden="true"></span>
-          <span id="train-pill-text">Train → Seaside Pier</span>
+          <span id="train-pill-text">Enter Train</span>
         </button>
 
         <div class="hud-pill cooking-pill" id="cooking-pill" hidden>
@@ -57,6 +57,10 @@
 
           <button type="button" class="tool-btn is-menu-btn" id="menu-open-btn">
             <span>Menu</span>
+          </button>
+
+          <button type="button" class="tool-btn is-active" id="art-toggle" aria-pressed="true" title="Switch between Ghibli Painterly and Pixel Art style">
+            <span id="art-label">Style: Ghibli</span>
           </button>
 
           <button type="button" class="tool-btn" id="sound-toggle" aria-pressed="false">
@@ -122,6 +126,11 @@
       </div>
     </div>
 
+    <button type="button" class="enter-train-fab" id="enter-train-btn" hidden>
+      <span class="train-dot" aria-hidden="true"></span>
+      <span id="enter-train-label">Enter Yellow Express</span>
+    </button>
+
     <!-- Bottom Chat & Emotes Bar -->
     <footer class="hud-bottom">
       <div class="dock-group chat-dock">
@@ -145,6 +154,29 @@
     </footer>
 
     <button type="button" class="zen-restore" id="zen-restore" hidden>Show Controls</button>
+
+    <!-- Hillside Library Reading Dialog -->
+    <dialog id="library-dialog" class="options-dialog menu-dialog" closedby="any" aria-labelledby="library-title">
+      <div class="dialog-head">
+        <div>
+          <h1 id="library-title">Hillside Library</h1>
+          <p class="menu-sub">Sunlit shelves by the coastal road · Pick a short story or poem to read</p>
+        </div>
+        <form method="dialog">
+          <button type="submit" class="dock-btn" value="close" aria-label="Close library">Close</button>
+        </form>
+      </div>
+
+      <div class="menu-section">
+        <h2>Sanctuary Bookshelf</h2>
+        <div class="menu-grid" id="library-books-grid"></div>
+      </div>
+
+      <div class="tool-card" id="library-reader-card">
+        <h2 id="library-book-title">Select a book above</h2>
+        <p id="library-book-body" class="menu-sub">Warm breezes drift through the open glass door while the Enoden train hums past the sea.</p>
+      </div>
+    </dialog>
 
     <!-- Yatai Menu Cart Dialog -->
     <dialog id="menu-dialog" class="options-dialog menu-dialog" closedby="any" aria-labelledby="menu-title">
@@ -305,10 +337,10 @@
     </dialog>
   </main>
 
-  <script src="scene-renderer.js?v=18"></script>
-  <script src="first-person-renderer.js?v=18"></script>
-  <script src="audio-engine.js?v=18"></script>
-  <script src="presence.js?v=18"></script>
-  <script src="app.js?v=18"></script>
+  <script src="scene-renderer.js?v=32"></script>
+  <script src="first-person-renderer.js?v=32"></script>
+  <script src="audio-engine.js?v=32"></script>
+  <script src="presence.js?v=32"></script>
+  <script src="app.js?v=32"></script>
 </body>
 </html>

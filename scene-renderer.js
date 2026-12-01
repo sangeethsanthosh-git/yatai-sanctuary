@@ -556,7 +556,7 @@
       this.catPurrTimer = 0;
       this.teaServedTimer = 0;
       this.isCooking = false;
-      this.zone = 'yatai';
+      this.artStyle = 'ghibi';
 
       this.inputVx = 0;
       this.inputVy = 0;
@@ -782,8 +782,18 @@
       return this.targetTimeOfDay === 'night' || PALETTES[this.targetSeason].defaultLantern;
     }
 
-    setPointerParallax(normX) {
+    setPointerParallax(normX, normY = 0) {
       this.pointerOffset = Math.max(-1, Math.min(1, normX));
+      this.pointerOffsetY = Math.max(-1, Math.min(1, normY));
+    }
+
+    lookAtClient(clientX) {
+      if (this.player.walking || this.player.sitting) return;
+      const { rect, scale, offX } = this._getViewportTransform();
+      const px = (clientX - rect.left - offX) / scale;
+      if (Math.abs(px - this.player.x) > 4) {
+        this.player.dir = px >= this.player.x ? 1 : -1;
+      }
     }
 
     setPlayerProfile(profile) {
@@ -795,9 +805,8 @@
       this.isCooking = Boolean(on);
     }
 
-    setZone(zone) {
-      if (zone !== 'yatai' && zone !== 'pier') return;
-      this.zone = zone;
+    setArtStyle(style) {
+      this.artStyle = style === 'pixel' ? 'pixel' : 'ghibi';
     }
 
     setInputVector(vx, vy) {
@@ -956,16 +965,15 @@
 
       // 2. Check coastal train & stall interactive objects
       if (py >= 186 && py <= 198) return { kind: 'train' };
-      if (this.zone === 'yatai') {
-        if (px >= 145 && px <= 194 && py >= 166 && py <= 205) return { kind: 'bell' };
-        if (px >= 184 && px <= 202 && py >= 122 && py <= 148) return { kind: 'chime' };
-        if (px >= 216 && px <= 234 && py >= 126 && py <= 146) return { kind: 'lantern' };
-        if (px >= 184 && px <= 204 && py >= 185 && py <= 206) return { kind: 'bench' };
-        if (px >= 282 && px <= 303 && py >= 186 && py <= 205) return { kind: 'cat' };
-        if (px >= 200 && px <= 288 && py >= 115 && py <= 196) return { kind: 'tea' };
-      } else if (px >= 188 && px <= 252 && py >= 152 && py <= 198) {
-        return { kind: 'tea' };
-      }
+      if (px >= 342 && px <= 382 && py >= 166 && py <= 200) return { kind: 'library' };
+      if (px >= 82 && px <= 120 && py >= 170 && py <= 199) return { kind: 'vending' };
+      if (px >= 390 && px <= 426 && py >= 162 && py <= 199) return { kind: 'bakery' };
+      if (px >= 145 && px <= 194 && py >= 166 && py <= 205) return { kind: 'bell' };
+      if (px >= 184 && px <= 202 && py >= 122 && py <= 148) return { kind: 'chime' };
+      if (px >= 216 && px <= 234 && py >= 126 && py <= 146) return { kind: 'lantern' };
+      if (px >= 184 && px <= 204 && py >= 185 && py <= 206) return { kind: 'bench' };
+      if (px >= 282 && px <= 303 && py >= 186 && py <= 205) return { kind: 'cat' };
+      if (px >= 200 && px <= 288 && py >= 115 && py <= 196) return { kind: 'tea' };
 
       // 3. Meadow ground -> click-to-walk
       if (py >= 196) {
@@ -1404,15 +1412,11 @@
       this._drawClouds(pal, t);
       this._drawFloatingThoughts(pal, t);
       this._drawHorizonAndMeadow(pal, windPhase);
-      if (this.zone === 'yatai') {
-        this._drawBicycle(pal, lanternOn, t);
-        this._drawStall(pal, t, windPhase, lanternOn);
-        this._drawWindChime(pal, t, windPhase);
-        this._drawBench(pal, lanternOn);
-        this._drawBannerAndPots(pal, t, windPhase);
-      } else {
-        this._drawPierScene(pal, t, lanternOn);
-      }
+      this._drawBicycle(pal, lanternOn, t);
+      this._drawStall(pal, t, windPhase, lanternOn);
+      this._drawWindChime(pal, t, windPhase);
+      this._drawBench(pal, lanternOn);
+      this._drawBannerAndPots(pal, t, windPhase);
       this._drawPlayersAndCat(pal, t, lanternOn);
       this._drawForegroundGrassAndParticles(pal, t, windPhase, lanternOn);
       this._drawInteractiveFx();
@@ -1424,6 +1428,7 @@
       const stops = pal.skyStops;
       const segs = stops.length - 1;
       const skyBottom = 204;
+      const isGhibli = this.artStyle === 'ghibi';
 
       for (let y = 0; y < skyBottom; y++) {
         const norm = (y / skyBottom) * segs;
@@ -1435,8 +1440,13 @@
 
         const rowOff = y * W;
         for (let x = 0; x < W; x++) {
-          const threshold = (bayerRow[x & 3] + 0.5) / 16;
-          let rgb = frac > threshold ? c2 : c1;
+          let rgb;
+          if (isGhibli) {
+            rgb = lerpRgb(c1, c2, frac);
+          } else {
+            const threshold = (bayerRow[x & 3] + 0.5) / 16;
+            rgb = frac > threshold ? c2 : c1;
+          }
           if (this.lightningGlow > 0.02 && y < 170) {
             const glowAmt = this.lightningGlow * 0.22 * (1 - y / 180);
             rgb = lerpRgb(rgb, [215, 232, 255], glowAmt);
@@ -1504,7 +1514,7 @@
     }
 
     _drawClouds(pal, t) {
-      const drift = Math.sin(t * 0.16) * 4 + this.pointerOffset * -5;
+      const drift = Math.sin(t * 0.16) * 4 + this.pointerOffset * -16;
       const puffs = this.cloudPuffs;
       const minY = 38;
       const maxY = 203;
@@ -1533,23 +1543,30 @@
 
           if (!inside) continue;
 
-          const dither = (bRow[x & 3] - 7.5) / 42;
-          const s = shadeScore + dither;
-
           let rgb;
-          if (y > 186 && s < 0.22) {
-            rgb = pal.cloudDeep;
-          } else if (s > 0.56) {
-            rgb = pal.cloudHi;
-          } else if (s > 0.16) {
-            rgb = pal.cloudMid;
-          } else if (s > -0.18) {
-            rgb = pal.cloudShade;
+          if (this.artStyle === 'ghibi') {
+            const s = Math.max(-0.5, Math.min(1, shadeScore));
+            if (s > 0.48) rgb = lerpRgb(pal.cloudMid, pal.cloudHi, (s - 0.48) / 0.52);
+            else if (s > 0.05) rgb = lerpRgb(pal.cloudShade, pal.cloudMid, (s - 0.05) / 0.43);
+            else rgb = lerpRgb(pal.cloudDeep, pal.cloudShade, (s + 0.5) / 0.55);
+            if (y > 186 && s < 0.22) rgb = lerpRgb(rgb, pal.cloudDeep, 0.5);
           } else {
-            rgb = pal.cloudDeep;
+            const dither = (bRow[x & 3] - 7.5) / 42;
+            const s = shadeScore + dither;
+            if (y > 186 && s < 0.22) {
+              rgb = pal.cloudDeep;
+            } else if (s > 0.56) {
+              rgb = pal.cloudHi;
+            } else if (s > 0.16) {
+              rgb = pal.cloudMid;
+            } else if (s > -0.18) {
+              rgb = pal.cloudShade;
+            } else {
+              rgb = pal.cloudDeep;
+            }
           }
 
-          if (this.lightningGlow > 0.05 && s > 0.25) {
+          if (this.lightningGlow > 0.05 && shadeScore > 0.25) {
             rgb = lerpRgb(rgb, [225, 238, 255], this.lightningGlow * 0.45);
           }
           this.px(x, y, rgb);
@@ -1578,8 +1595,44 @@
     }
 
     _drawHorizonAndMeadow(pal, windPhase) {
-      // Distant Sparkling Turquoise Ocean Band (y = 186..199) & Coastal Enoden Tram
       const night = pal.nightFactor;
+      const isGhibli = this.artStyle === 'ghibi';
+      // Heavenly Snow-Capped Alpine Mountains & Lush Green Foothills above the sea
+      const alpineBase = lerpRgb([64, 118, 178], [26, 36, 62], night * 0.62);
+      const alpineLit = lerpRgb([118, 172, 224], [46, 62, 98], night * 0.62);
+      const snowPeak = lerpRgb([244, 249, 255], [148, 166, 198], night * 0.62);
+      const hillDark = lerpRgb(pal.leafDark, [22, 34, 48], night * 0.62);
+      const hillMid = lerpRgb(pal.grassMid, [34, 52, 68], night * 0.62);
+      for (let x = 0; x < W; x++) {
+        const mx = x + this.pointerOffset * 22;
+        const ridgeA = Math.max(0, Math.sin(mx * 0.016 + 0.5) * 14 + Math.cos(mx * 0.036) * 8 + 14);
+        const topA = Math.max(150, 186 - Math.round(ridgeA));
+        const snowY = topA + Math.round(ridgeA * 0.36);
+        for (let y = topA; y < 186; y++) {
+          const rgb = y < snowY
+            ? (isGhibli ? lerpRgb(snowPeak, alpineLit, (y - topA) / Math.max(1, snowY - topA)) : snowPeak)
+            : (isGhibli ? lerpRgb(alpineLit, alpineBase, (y - snowY) / Math.max(1, 186 - snowY)) : (y - snowY < 6 ? alpineLit : alpineBase));
+          this.px(x, y, rgb);
+        }
+        const ridgeH = Math.max(0, Math.sin(mx * 0.022 + 2.1) * 6 + Math.cos(mx * 0.05) * 3 + 6);
+        const topH = Math.max(166, 186 - Math.round(ridgeH));
+        for (let y = topH; y < 186; y++) {
+          this.px(x, y, isGhibli ? lerpRgb(hillMid, hillDark, (y - topH) / Math.max(1, 186 - topH)) : hillDark);
+        }
+      }
+
+      // Distant West City Skyline on left horizon
+      const cityCol = night > 0.35 ? [38, 48, 66] : [168, 182, 198];
+      const cityWin = (night > 0.35 || this.isLanternOn()) ? [255, 224, 128] : [214, 228, 240];
+      this.rect(4, 162, 10, 24, cityCol);
+      this.rect(16, 156, 12, 30, cityCol);
+      this.rect(30, 166, 9, 20, cityCol);
+      for (let wy = 160; wy < 182; wy += 4) {
+        this.px(19, wy, cityWin); this.px(23, wy, cityWin);
+        if (wy >= 165) { this.px(7, wy, cityWin); this.px(33, wy, cityWin); }
+      }
+
+      // Distant Sparkling Turquoise Ocean Band (y = 186..199) & Ships
       const seaTop = night > 0.45 ? [14, 30, 58] : (this.targetSeason === 'rainy' ? [38, 82, 106] : [22, 128, 184]);
       const seaBot = night > 0.45 ? [20, 48, 86] : (this.targetSeason === 'rainy' ? [48, 108, 128] : [40, 184, 178]);
       for (let y = 186; y < 200; y++) {
@@ -1593,37 +1646,101 @@
         }
       }
 
-      // Coastal guardrail & gliding green/cream Enoden tram along the sea
+      // Animated Ships travelling across the sea
+      const ferryX = Math.round(((this.time * 7 + 80) % (W + 60)) - 30);
+      this.rect(ferryX, 188, 18, 3, [242, 246, 250]);
+      this.rect(ferryX + 1, 190, 16, 1, [42, 98, 178]);
+      this.rect(ferryX + 4, 185, 10, 3, [246, 248, 252]);
+      this.rect(ferryX + 8, 183, 3, 2, [218, 68, 56]);
+      const sailX = Math.round(W - (((this.time * 5 + 200) % (W + 40)) - 20));
+      this.rect(sailX, 191, 9, 2, [244, 246, 250]);
+      this.rect(sailX + 4, 185, 1, 6, [110, 82, 54]);
+      this.rect(sailX + 1, 186, 3, 4, [252, 250, 242]);
+
+      // Coastal guardrail & Yellow Engine + Coupled Passenger Bogies with Transparent Windows
       const railC = night > 0.45 ? [90, 102, 118] : [214, 224, 232];
       this.hline(0, W - 1, 198, railC);
-      const trainX = Math.round(((this.time * 24) % (W + 120)) - 60);
-      if (trainX > -56 && trainX < W + 10) {
-        const winC = (night > 0.4 || this.isLanternOn()) ? [255, 224, 130] : [138, 198, 220];
-        this.rect(trainX, 189, 52, 4, [242, 234, 204]);
-        this.rect(trainX, 193, 52, 4, [38, 118, 76]);
-        this.rect(trainX + 1, 188, 50, 1, [148, 156, 164]);
-        for (let wx = trainX + 4; wx < trainX + 48; wx += 7) {
-          this.rect(wx, 190, 4, 2, winC);
+      const trainX = Math.round(((this.time * 24) % (W + 140)) - 70);
+      const bogieCount = Math.max(1, Math.ceil((1 + this.remotePeersMap.size) / 6));
+      for (let b = 0; b <= bogieCount; b++) {
+        const bx = trainX - b * 46;
+        if (bx <= -48 || bx >= W + 10) continue;
+        this.rect(bx, 193, 42, 4, [236, 198, 72]);
+        this.rect(bx, 189, 42, 1, [194, 152, 46]);
+        this.rect(bx, 190, 2, 3, [236, 198, 72]);
+        this.rect(bx + 40, 190, 2, 3, [236, 198, 72]);
+        this.rect(bx + 1, 188, 40, 1, [148, 156, 164]);
+        for (let px = bx + 7; px < bx + 38; px += 7) {
+          this.rect(px, 190, 2, 3, [246, 238, 206]);
+        }
+        if (b === 0) {
+          this.rect(bx + 41, 194, 2, 2, [255, 242, 168]);
+        } else {
+          this.rect(bx + 42, 191, 4, 5, [48, 52, 58]);
+          this.rect(bx + 10, 191, 2, 2, [72, 108, 148]);
+          this.rect(bx + 25, 191, 2, 2, [214, 112, 92]);
         }
       }
+
+      // Teal Wooden Station House & Bus Stop Shelter
+      this.rect(144, 181, 24, 17, [68, 148, 152]);
+      this.rect(142, 177, 28, 4, [44, 96, 104]);
+      this.rect(152, 186, 8, 5, (night > 0.35 || this.isLanternOn()) ? [255, 224, 130] : [132, 186, 212]);
+      this.rect(176, 186, 18, 2, [192, 102, 64]);
+      this.rect(177, 188, 1, 10, [110, 78, 52]);
+      this.rect(192, 188, 1, 10, [110, 78, 52]);
+      this.rect(180, 195, 10, 3, [146, 104, 68]);
+
+      // Distant Coastal Lighthouse (right), Hillside Library (right-mid) & Blue-Roof House (left) on unified map
+      this.rect(392, 168, 8, 20, [242, 246, 250]);
+      this.rect(392, 174, 8, 5, [206, 62, 54]);
+      this.rect(393, 164, 6, 4, (night > 0.35 || this.isLanternOn()) ? [255, 232, 128] : [250, 210, 120]);
+      this.rect(392, 162, 8, 2, [206, 62, 54]);
+      // Hillside Library silhouette in 2D
+      this.rect(344, 179, 34, 19, [238, 234, 222]);
+      this.rect(342, 174, 38, 5, [104, 114, 126]);
+      this.rect(343, 182, 36, 3, [196, 114, 78]);
+      this.rect(352, 185, 18, 13, [76, 62, 52]);
+      // West coastal house
+      this.rect(24, 178, 28, 18, [238, 242, 246]);
+      this.rect(22, 172, 32, 6, [42, 94, 172]);
+      // Sakura Vending Corner & Sakura tree in 2D
+      this.rect(84, 182, 32, 16, [72, 58, 50]);
+      this.rect(82, 177, 36, 5, [32, 118, 122]);
+      this.rect(87, 185, 7, 11, [92, 194, 210]);
+      this.rect(96, 185, 7, 11, [232, 108, 124]);
+      this.rect(105, 185, 9, 8, [252, 244, 214]);
+      this.rect(114, 164, 16, 14, [248, 174, 204]);
+      this.rect(120, 178, 3, 20, [92, 64, 44]);
+      // Seaside Bakery (2-story turquoise + orange awning) & white blossom tree in 2D
+      this.rect(392, 168, 30, 30, [44, 166, 184]);
+      this.rect(390, 164, 34, 4, [34, 132, 148]);
+      this.rect(398, 171, 16, 7, [242, 236, 222]);
+      this.rect(390, 182, 34, 3, [226, 98, 54]);
+      this.rect(409, 186, 8, 12, [218, 88, 46]);
+      this.rect(384, 160, 14, 12, [246, 248, 242]);
+      // Extra distant town house silhouette
+      this.rect(58, 181, 20, 15, [244, 226, 188]);
+      this.rect(56, 177, 24, 4, [186, 88, 62]);
+      // 2D NPCs outside houses & shops (Aoi, Mina, Shiori, Kenta)
+      const draw2dNpc = (nx, ny, outfit, hair) => {
+        this.rect(nx, ny - 6, 3, 2, hair);
+        this.rect(nx, ny - 4, 3, 2, [242, 200, 162]);
+        this.rect(nx, ny - 2, 3, 4, outfit);
+      };
+      draw2dNpc(36, 196, [74, 138, 152], [36, 28, 26]);   // Aoi by West house
+      draw2dNpc(111, 198, [214, 96, 120], [31, 27, 36]);  // Mina by Vending Corner
+      draw2dNpc(358, 198, [90, 123, 110], [44, 32, 30]);  // Shiori by Library
+      draw2dNpc(402, 198, [216, 122, 74], [58, 42, 36]);  // Kenta by Seaside Bakery
 
       for (let x = 0; x < W; x++) {
         const ridge = 200 + Math.round(Math.sin(x * 0.022) * 1.5 + Math.cos(x * 0.055) * 0.8);
         for (let y = ridge; y < H; y++) {
-          if (this.zone === 'pier' && (x < 146 || x > 294)) {
-            let sRgb = lerpRgb(seaTop, seaBot, Math.min(1, (y - 186) / 48));
-            if (Math.sin(x * 0.22 + windPhase * 1.4 + y * 0.8) > 0.89) {
-              sRgb = night > 0.45 ? [175, 206, 240] : [232, 250, 255];
-            }
-            this.px(x, y, sRgb);
-            continue;
-          }
-          if (this.zone === 'pier') {
-            const seam = y % 5 === 0;
-            this.px(x, y, seam ? pal.woodDark : pal.woodMid);
-            continue;
-          }
           const depth = (y - ridge) / (H - ridge);
+          if (isGhibli) {
+            this.px(x, y, lerpRgb(pal.grassLight, pal.grassBack, depth));
+            continue;
+          }
           const b = (BAYER4[y & 3][x & 3] - 7.5) / 36;
           let rgb;
           if (depth + b < 0.22) {
@@ -1667,8 +1784,12 @@
     }
 
     _gradeProp(rgb, pal) {
-      if (pal.ambientWeight <= 0.001) return rgb;
-      return lerpRgb(rgb, pal.ambientNight, pal.ambientWeight);
+      let c = rgb;
+      if (this.artStyle === 'ghibi') {
+        c = lerpRgb(c, [255, 246, 224], 0.12);
+      }
+      if (pal.ambientWeight <= 0.001) return c;
+      return lerpRgb(c, pal.ambientNight, pal.ambientWeight);
     }
 
     _drawPierScene(pal, t, lanternOn) {
@@ -2427,7 +2548,7 @@
         }
       }
 
-      if (this.targetSeason === 'summer' && pal.nightFactor < 0.6) {
+      if ((this.targetSeason === 'summer' || this.targetSeason === 'spring') && pal.nightFactor < 0.6) {
         const dayVis = 1 - pal.nightFactor;
         for (const m of this.motes) {
           this.pxAlpha(m.x, m.y, [255, 248, 195], 0.65 * dayVis);
@@ -2443,6 +2564,17 @@
           } else {
             this.pxAlpha(bx, by - 1, b.color, dayVis);
             this.pxAlpha(bx, by, b.color, dayVis);
+          }
+        }
+        // Shimmering 2D Dragonflies hovering near meadow & crossing
+        for (let i = 0; i < 4; i++) {
+          const dx = Math.round(70 + i * 95 + Math.sin(t * (1.7 + i * 0.2) + i) * 18);
+          const dy = Math.round(176 + (i & 1) * 12 + Math.cos(t * 2.3 + i) * 4);
+          const bodyCol = i % 2 === 0 ? [92, 224, 216] : [244, 178, 76];
+          this.pxAlpha(dx, dy, bodyCol, dayVis);
+          this.pxAlpha(dx + 1, dy, bodyCol, dayVis);
+          if (Math.sin(t * 26 + i) > -0.2) {
+            this.pxAlpha(dx, dy - 1, [224, 246, 255], dayVis * 0.85);
           }
         }
       }

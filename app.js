@@ -47,6 +47,8 @@
   const presenceText = document.getElementById('presence-text');
   const trainPill = document.getElementById('train-pill');
   const trainPillText = document.getElementById('train-pill-text');
+  const enterTrainBtn = document.getElementById('enter-train-btn');
+  const enterTrainLabel = document.getElementById('enter-train-label');
   const whisperToast = document.getElementById('whisper-toast');
   const chatFeed = document.getElementById('chat-feed');
 
@@ -65,6 +67,8 @@
 
   const soundBtn = document.getElementById('sound-toggle');
   const soundLabel = document.getElementById('sound-label');
+  const artBtn = document.getElementById('art-toggle');
+  const artLabel = document.getElementById('art-label');
   const volMaster = document.getElementById('vol-master');
   const volWeather = document.getElementById('vol-weather');
   const volPad = document.getElementById('vol-pad');
@@ -78,6 +82,10 @@
   // Menu Cart & Cooking Timer elements
   const menuDialog = document.getElementById('menu-dialog');
   const menuOpenBtn = document.getElementById('menu-open-btn');
+  const libraryDialog = document.getElementById('library-dialog');
+  const libraryBooksGrid = document.getElementById('library-books-grid');
+  const libraryBookTitle = document.getElementById('library-book-title');
+  const libraryBookBody = document.getElementById('library-book-body');
   const menuDrinksGrid = document.getElementById('menu-drinks-grid');
   const menuFoodsGrid = document.getElementById('menu-foods-grid');
   const menuStatusBanner = document.getElementById('menu-status-banner');
@@ -120,6 +128,55 @@
   }
   setupDialogOutsideClose(optionsDialog);
   setupDialogOutsideClose(menuDialog);
+  setupDialogOutsideClose(libraryDialog);
+
+  const LIBRARY_BOOKS = [
+    {
+      title: 'Sea Breeze & Tracks',
+      author: 'Kamakura Notes',
+      body: 'At 4 PM the green tram rattles softly past the hydrangeas. You can hear the Pacific waves right over the guardrail before the crossing bell fades.'
+    },
+    {
+      title: 'Steam on Cedar',
+      author: 'Yatai Recipes',
+      body: 'A bowl of shoyu ramen tastes best when the evening lantern warms the counter and someone waves from the wooden bench.'
+    },
+    {
+      title: 'Blue Roof Afternoon',
+      author: 'Coastal Sketchbook',
+      body: 'Cumulus clouds tower above the bay like whipped cream. Leave your worries on the porch and watch the lighthouse wink across the pier.'
+    },
+    {
+      title: 'Quiet Haiku',
+      author: 'Sanctuary Folio',
+      body: 'Green tea cools slowly / Salt air drifts through open shelves / Bell rings by the sea.'
+    }
+  ];
+
+  function openLibraryDialog() {
+    if (!libraryDialog) return;
+    if (libraryBooksGrid && libraryBooksGrid.childElementCount === 0) {
+      for (const bk of LIBRARY_BOOKS) {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'menu-card';
+        const h = document.createElement('h3');
+        h.textContent = bk.title;
+        const p = document.createElement('p');
+        p.textContent = bk.author;
+        card.append(h, p);
+        card.addEventListener('click', () => {
+          if (libraryBookTitle) libraryBookTitle.textContent = `${bk.title} — ${bk.author}`;
+          if (libraryBookBody) libraryBookBody.textContent = bk.body;
+          audio.playChime();
+        });
+        libraryBooksGrid.appendChild(card);
+      }
+      if (libraryBookTitle) libraryBookTitle.textContent = `${LIBRARY_BOOKS[0].title} — ${LIBRARY_BOOKS[0].author}`;
+      if (libraryBookBody) libraryBookBody.textContent = LIBRARY_BOOKS[0].body;
+    }
+    libraryDialog.showModal();
+  }
 
   function loadStoredProfile() {
     try {
@@ -151,16 +208,28 @@
   const renderer = new window.PixelSceneRenderer(canvas);
   renderer.setPlayerProfile(currentProfile);
   const fpRenderer = new window.FirstPersonRenderer(canvas, renderer);
-  fpRenderer.onZoneChange = (dest) => {
-    renderer.setZone(dest);
+  fpRenderer.onTrainArrival = (destName) => {
     updateReadout();
     syncSitUI();
-    showWhisper(
-      dest === 'pier'
-        ? 'Arrived at Seaside Pier! Explore the boardwalk & lighthouse, or ride the train back.'
-        : 'Returned to Yatai Meadow! Walk the coastal road or visit the Yatai stall.'
-    );
+    showWhisper(`Arrived at ${destName}! Walk around or ride the Enoden train anytime.`);
   };
+  let artStyle = 'ghibi';
+  document.body.setAttribute('data-art', artStyle);
+  renderer.setArtStyle(artStyle);
+  fpRenderer.setArtStyle(artStyle);
+  if (artBtn) {
+    artBtn.addEventListener('click', () => {
+      artStyle = artStyle === 'ghibi' ? 'pixel' : 'ghibi';
+      document.body.setAttribute('data-art', artStyle);
+      renderer.setArtStyle(artStyle);
+      fpRenderer.setArtStyle(artStyle);
+      artBtn.classList.toggle('is-active', artStyle === 'ghibi');
+      artBtn.setAttribute('aria-pressed', String(artStyle === 'ghibi'));
+      if (artLabel) artLabel.textContent = artStyle === 'ghibi' ? 'Style: Ghibli' : 'Style: Pixel';
+      showWhisper(artStyle === 'ghibi' ? 'Switched to Ghibli Painterly View.' : 'Switched to Classic Pixel Art View.');
+      if (!shouldRunLoop()) renderActiveScene();
+    });
+  }
   const audio = new window.CozyAudioEngine();
   const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -344,11 +413,8 @@
   }
 
   function updateReadout() {
-    const placeLabel = fpRenderer.zone === 'pier' ? 'Seaside Pier' : 'Yatai Meadow';
-    badgeText.textContent = `${placeLabel} · ${SEASON_META[activeSeason][activeTimeOfDay]}`;
-    if (trainPillText) {
-      trainPillText.textContent = fpRenderer.zone === 'pier' ? 'Train → Yatai Meadow' : 'Train → Seaside Pier';
-    }
+    const area = viewMode === '2d' ? 'Yatai Meadow' : (fpRenderer.currentArea || 'Yatai Meadow');
+    badgeText.textContent = `${area} · ${SEASON_META[activeSeason][activeTimeOfDay]}`;
   }
 
   function renderActiveScene() {
@@ -376,8 +442,9 @@
     if (mode === '2d') {
       if (prevMode !== '2d') fpRenderer.syncTo2DPlayer();
       canvas.classList.remove('is-3d');
-      showWhisper('2D View: Use WASD / Arrows or click the grass to walk.');
+      showWhisper('2D View: Move cursor to look around, click or drag to walk.');
     } else {
+      canvas.style.transform = '';
       if (prevMode === '2d') fpRenderer.syncFrom2DPlayer();
       fpRenderer.setPerspective(mode === '3d-fpv' ? 'fpv' : 'third');
       canvas.classList.add('is-3d');
@@ -608,6 +675,7 @@
     syncWorldOverlays();
     syncSitUI();
     syncEmoteUI();
+    if (viewMode !== '2d') updateReadout();
     presence.sendMove(renderer.getPlayerPose());
 
     rafId = window.requestAnimationFrame(tick);
@@ -761,35 +829,84 @@
   }
   lanternBtn.addEventListener('click', toggleLantern);
 
+  function syncTrainPill() {
+    if (!trainPill || !trainPillText || typeof fpRenderer.getTrainDockState !== 'function') return;
+    const dock = fpRenderer.getTrainDockState();
+    const bText = `${dock.bogieCount} bogie${dock.bogieCount > 1 ? 's' : ''}`;
+    const nearTrain = Math.abs(fpRenderer.avatar.x - dock.trainX) < 10 && fpRenderer.avatar.z < -15;
+    const canEnter = !dock.riding && (dock.atStation || nearTrain);
+    trainPill.classList.toggle('is-ready', dock.atStation && !dock.riding);
+    if (enterTrainBtn) {
+      enterTrainBtn.hidden = !canEnter;
+      if (enterTrainLabel && canEnter) {
+        enterTrainLabel.textContent = dock.atStation
+          ? `Enter Train · ${dock.stationName} (${bText})`
+          : `Enter Yellow Express (${bText})`;
+      }
+    }
+    if (dock.riding) {
+      trainPillText.textContent = `Riding Yellow Express (${bText})`;
+    } else if (dock.atStation) {
+      trainPillText.textContent = `Enter Train · ${dock.stationName} (${bText})`;
+    } else {
+      trainPillText.textContent = `Train in ${dock.countdownSec}s · ${bText}`;
+    }
+  }
+
   function triggerTrainTravel() {
     if (viewMode === '2d') {
-      const nextZone = renderer.zone === 'yatai' ? 'pier' : 'yatai';
-      renderer.setZone(nextZone);
-      fpRenderer.setZone(nextZone);
-      updateReadout();
-      audio.playBell();
-      showWhisper(nextZone === 'pier' ? 'Arrived at Seaside Pier via Enoden Train!' : 'Returned to Yatai Meadow via Enoden Train!');
-      if (!shouldRunLoop()) renderActiveScene();
-      return;
+      setViewMode('3d-third');
     }
     if (fpRenderer.boardTrain()) {
       audio.playBell();
-      showWhisper(
-        fpRenderer.zone === 'yatai'
-          ? 'Riding Enoden Coastal Train to Seaside Pier...'
-          : 'Riding Enoden Coastal Train back to Yatai Meadow...'
-      );
+      syncTrainPill();
+      showWhisper('Entered Yellow Express — look through the transparent windows!');
       if (!shouldRunLoop()) renderActiveScene();
     }
   }
 
   if (trainPill) {
     trainPill.addEventListener('click', triggerTrainTravel);
+    if (enterTrainBtn) enterTrainBtn.addEventListener('click', triggerTrainTravel);
+    syncTrainPill();
+    window.setInterval(syncTrainPill, 250);
   }
 
   function handleSceneHit(hit) {
     if (hit.kind === 'train') {
       triggerTrainTravel();
+    } else if (hit.kind === 'station_bench') {
+      const benchX = fpRenderer.avatar.x < 16 ? 4.8 : 25.0;
+      fpRenderer.sitAtStation(benchX, -20.3);
+      audio.playChime();
+      showWhisper('Sitting on the station bench — wait for the Yellow Express or click Enter Train!');
+    } else if (hit.kind === 'campfire') {
+      audio.playChime();
+      renderer.triggerPlayerEmote('calm');
+      showWhisper('Warming your hands by the crackling Emerald Forest campfire!');
+    } else if (hit.kind === 'summit') {
+      audio.playBell();
+      renderer.triggerPlayerEmote('wave');
+      showWhisper('You reached the Alpine Mountain Summit Lookout — what a view!');
+    } else if (hit.kind === 'library') {
+      openLibraryDialog();
+    } else if (hit.kind === 'vending') {
+      audio.playChime();
+      renderer.triggerPlayerEmote('tea');
+      presence.sendEmote('tea');
+      showWhisper('Grabbed a warm canned matcha latte from the Sakura Vending Corner!');
+    } else if (hit.kind === 'bakery') {
+      audio.playBell();
+      renderer.triggerPlayerEmote('tea');
+      presence.sendEmote('tea');
+      showWhisper('Picked up warm melonpan & sea-breeze coffee from the Seaside Bakery!');
+    } else if (hit.kind === 'npc') {
+      const npc = hit.npc;
+      npc.talkUntil = (renderer.time || 0) + 5.5;
+      audio.playChime();
+      renderer.triggerPlayerEmote('wave');
+      presence.sendEmote('wave');
+      showWhisper(`${npc.name}: "${npc.say}"`);
     } else if (hit.kind === 'peer') {
       const peer = hit.peer;
       renderer.triggerInteraction('peer', peer.x, peer.y);
@@ -853,10 +970,26 @@
       return;
     }
 
-    if (viewMode === '2d' && !userPaused && !reducedMotionQuery.matches) {
-      const rect = heroStage.getBoundingClientRect();
-      const normX = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-      renderer.setPointerParallax(normX);
+    if (viewMode === '2d') {
+      if (dragPointerId === event.pointerId) {
+        const dx = event.clientX - lastDragX;
+        const dy = event.clientY - lastDragY;
+        dragMoved += Math.hypot(dx, dy);
+        lastDragX = event.clientX;
+        lastDragY = event.clientY;
+        if (dragMoved > 6) {
+          const hit = renderer.hitTestClient(event.clientX, event.clientY);
+          if (hit.kind === 'walk') renderer.setWalkTarget(hit.x, hit.y);
+        }
+      }
+      if (!userPaused && !reducedMotionQuery.matches) {
+        const rect = heroStage.getBoundingClientRect();
+        const normX = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+        const normY = ((event.clientY - rect.top) / rect.height) * 2 - 1;
+        renderer.setPointerParallax(normX, normY);
+        renderer.lookAtClient(event.clientX);
+        canvas.style.transform = `scale(1.04) translate(${(-normX * 14).toFixed(1)}px, ${(-normY * 6).toFixed(1)}px)`;
+      }
     }
   });
 
@@ -883,7 +1016,10 @@
     dragPointerId = null;
   });
 
-  heroStage.addEventListener('pointerleave', () => renderer.setPointerParallax(0));
+  heroStage.addEventListener('pointerleave', () => {
+    renderer.setPointerParallax(0, 0);
+    canvas.style.transform = '';
+  });
 
   function switchOptionsTab(tabName) {
     for (const btn of tabButtons) {
