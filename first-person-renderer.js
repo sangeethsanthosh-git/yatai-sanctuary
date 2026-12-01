@@ -232,21 +232,25 @@
       this.walkTarget = null;
 
       this.trees = [
-        { x: -6.8, z: -4.8, h: 3.6, r: 1.5 },
-        { x: 7.4, z: -4.2, h: 3.9, r: 1.6 },
-        { x: -8.5, z: 4.8, h: 3.3, r: 1.4 },
-        { x: 8.2, z: 5.5, h: 3.7, r: 1.55 },
-        { x: -4.2, z: -9.0, h: 3.8, r: 1.5 },
-        { x: 4.8, z: -8.6, h: 3.3, r: 1.35 }
+        { x: -6.8, z: -4.2, h: 3.6, r: 1.5 },
+        { x: 7.4, z: -4.0, h: 3.9, r: 1.6 },
+        { x: -13.6, z: 2.2, h: 3.7, r: 1.55 },
+        { x: -8.5, z: 5.2, h: 3.3, r: 1.4 },
+        { x: 8.6, z: 5.5, h: 3.7, r: 1.55 },
+        { x: 13.4, z: -1.8, h: 3.8, r: 1.55 },
+        { x: 12.8, z: 7.4, h: 3.4, r: 1.4 },
+        { x: -11.5, z: 8.8, h: 3.5, r: 1.45 }
       ];
 
       this.tufts = [];
-      for (let i = 0; i < 65; i++) {
+      for (let i = 0; i < 85; i++) {
         const angle = (i * 2.39996) % (Math.PI * 2);
-        const rad = 1.9 + ((i * 17) % 100) * 0.085;
+        const rad = 2.0 + ((i * 17) % 100) * 0.125;
         const tx = Math.cos(angle) * rad;
         const tz = Math.sin(angle) * rad;
+        if (tz < -6.8 || tz > 12.2 || Math.abs(tx) > 15.0) continue;
         if (Math.abs(tx) < 1.9 && Math.abs(tz) < 1.3) continue;
+        if (tx < -8.8 && tz > -6.6 && tz < -1.8) continue;
         this.tufts.push({
           x: tx,
           z: tz,
@@ -255,13 +259,20 @@
         });
       }
 
+      this.hydrangeas = [
+        { x: -3.6, z: -6.3, r: 0.78, color: 'blue' },
+        { x: 3.6, z: -6.3, r: 0.76, color: 'blue' },
+        { x: -6.8, z: -6.1, r: 0.82, color: 'violet' },
+        { x: 7.2, z: -5.8, r: 0.85, color: 'blue' },
+        { x: -5.4, z: 3.2, r: 0.72, color: 'blue' },
+        { x: 4.8, z: 2.8, r: 0.74, color: 'violet' },
+        { x: -9.0, z: -1.4, r: 0.75, color: 'blue' }
+      ];
+
       this.fencePosts = [];
-      for (let x = -11; x <= 11; x += 2.2) {
-        if (Math.abs(x) > 1.8) this.fencePosts.push({ x, z: -10.5 });
-      }
-      for (let z = -8.5; z <= 10; z += 2.4) {
-        this.fencePosts.push({ x: -11, z });
-        this.fencePosts.push({ x: 11, z });
+      for (let z = -6.4; z <= 11.5; z += 2.6) {
+        this.fencePosts.push({ x: -15.4, z });
+        this.fencePosts.push({ x: 15.4, z });
       }
 
       this._syncCameraFromAvatar();
@@ -297,8 +308,8 @@
         this.avatar.bodyYaw = Math.PI - 0.32;
       } else {
         this.avatar.sitting = false;
-        this.avatar.x = Math.max(-10.2, Math.min(10.2, (pose.x - 220) * 0.05));
-        this.avatar.z = Math.max(-9.5, Math.min(10.2, (pose.y - 198) * 0.25 + 1.2));
+        this.avatar.x = Math.max(-15.2, Math.min(15.2, (pose.x - 220) * 0.075));
+        this.avatar.z = Math.max(-7.3, Math.min(12.2, (pose.y - 198) * 0.42 + 1.2));
         this.avatar.y = 0;
         const baseYaw = Number.isFinite(pose.yaw) ? pose.yaw : (pose.dir >= 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
         this.avatar.bodyYaw = baseYaw;
@@ -315,8 +326,8 @@
         p.yaw = this.avatar.bodyYaw;
       } else {
         p.sitting = false;
-        p.x = Math.max(22, Math.min(418, 220 + this.avatar.x / 0.05));
-        p.y = Math.max(198, Math.min(232, 198 + (this.avatar.z - 1.2) / 0.25));
+        p.x = Math.max(20, Math.min(420, 220 + this.avatar.x / 0.075));
+        p.y = Math.max(178, Math.min(234, 198 + (this.avatar.z - 1.2) / 0.42));
         p.yaw = this.avatar.bodyYaw;
         p.dir = Math.sin(this.avatar.bodyYaw) <= 0 ? 1 : -1;
         p.walking = this.inputMove.fwd !== 0 || this.inputMove.strafe !== 0 || Boolean(this.walkTarget);
@@ -336,8 +347,8 @@
         const dist = 3.25;
         const sinY = Math.sin(this.avatar.orbitYaw);
         const cosY = Math.cos(this.avatar.orbitYaw);
-        this.cam.x = Math.max(-11.2, Math.min(11.2, this.avatar.x + sinY * dist));
-        this.cam.z = Math.max(-11.2, Math.min(11.8, this.avatar.z + cosY * dist));
+        this.cam.x = Math.max(-16.2, Math.min(16.2, this.avatar.x + sinY * dist));
+        this.cam.z = Math.max(-10.6, Math.min(13.8, this.avatar.z + cosY * dist));
         const baseH = this.avatar.sitting ? 1.5 : 1.66;
         this.cam.y = Math.max(0.75, this.avatar.y + baseH - this.cam.pitch * 1.15);
       }
@@ -358,8 +369,8 @@
     }
 
     setWalkTarget(wx, wz) {
-      const tx = Math.max(-10.2, Math.min(10.2, wx));
-      const tz = Math.max(-9.8, Math.min(10.2, wz));
+      const tx = Math.max(-15.2, Math.min(15.2, wx));
+      const tz = Math.max(-7.3, Math.min(12.2, wz));
       if (this.avatar.sitting) {
         this.avatar.sitting = false;
         this.avatar.z += 0.55;
@@ -466,8 +477,8 @@
           groundHit = {
             kind: 'walk',
             dist: tGround,
-            wx: Math.max(-10.2, Math.min(10.2, this.cam.x + tGround * worldDx)),
-            wz: Math.max(-9.8, Math.min(10.2, this.cam.z + tGround * worldDz))
+            wx: Math.max(-15.2, Math.min(15.2, this.cam.x + tGround * worldDx)),
+            wz: Math.max(-7.3, Math.min(12.2, this.cam.z + tGround * worldDz))
           };
         }
       }
@@ -537,12 +548,21 @@
         );
         this.avatar.bodyYaw += angleDiff * Math.min(1, dt * 16);
 
-        let nx = Math.max(-10.2, Math.min(10.2, this.avatar.x + dx));
-        let nz = Math.max(-9.8, Math.min(10.2, this.avatar.z + dz));
+        let nx = Math.max(-15.2, Math.min(15.2, this.avatar.x + dx));
+        let nz = Math.max(-7.3, Math.min(12.2, this.avatar.z + dz));
 
+        // Stall collision
         if (nx > -1.75 && nx < 1.75 && nz > -0.95 && nz < 0.95) {
           if (Math.abs(this.avatar.x) >= 1.75) nx = this.avatar.x;
           if (Math.abs(this.avatar.z) >= 0.95) nz = this.avatar.z;
+          if (this.walkTarget && nx === this.avatar.x && nz === this.avatar.z) {
+            this.walkTarget = null;
+          }
+        }
+        // Coastal house collision
+        if (nx > -13.9 && nx < -9.3 && nz > -5.9 && nz < -1.9) {
+          if (this.avatar.x <= -13.9 || this.avatar.x >= -9.3) nx = this.avatar.x;
+          if (this.avatar.z <= -5.9 || this.avatar.z >= -1.9) nz = this.avatar.z;
           if (this.walkTarget && nx === this.avatar.x && nz === this.avatar.z) {
             this.walkTarget = null;
           }
@@ -913,37 +933,75 @@
       for (let y = Math.max(0, skyLimit); y < H; y++) {
         const p = Math.max(0.5, y - horizonY);
         const rowDist = (eyeH * FOCAL) / p;
-        const fog = Math.min(0.68, Math.max(0, (rowDist - 8) / 22));
+        const fog = Math.min(0.62, Math.max(0, (rowDist - 14) / 28));
         const stepX = (rowDist * (dirRX - dirLX)) / W;
         const stepZ = (rowDist * (dirRZ - dirLZ)) / W;
         let wx = this.cam.x + rowDist * dirLX;
         let wz = this.cam.z + rowDist * dirLZ;
         const rowOff = y * W;
         const bRow = BAYER4[y & 3];
+        const night = pal.nightFactor;
 
         for (let x = 0; x < W; x++) {
-          const pathOffset = Math.sin(wz * 0.65) * 0.25;
-          const isPath = Math.abs(wx - pathOffset) < 0.62 && wz > 0.8 && wz < 8.5;
           const dither = (bRow[x & 3] - 7.5) / 26;
-          const wave = Math.sin(wx * 1.4 + wz * 1.1) * 0.35 + Math.cos(wx * 2.9 - wz * 2.1) * 0.25;
-
           let rgb;
-          if (isPath && (wave + dither > -0.2)) {
-            rgb = lerpRgb(pal.woodMid, pal.grassMid, 0.28);
-          } else if (wave + dither > 0.24) {
-            rgb = pal.grassLight;
-          } else if (wave + dither < -0.24) {
-            rgb = pal.grassBack;
+
+          if (wz < -11.6) {
+            // Sparkling Turquoise Coastal Ocean
+            const seaNear = night > 0.45 ? [20, 48, 86] : (this.twoD.targetSeason === 'rainy' ? [48, 108, 128] : [36, 178, 174]);
+            const seaFar = night > 0.45 ? [14, 30, 58] : (this.twoD.targetSeason === 'rainy' ? [38, 82, 106] : [22, 124, 182]);
+            const seaBlend = Math.min(1, (-11.6 - wz) / 24);
+            rgb = lerpRgb(seaNear, seaFar, seaBlend);
+            const glint = Math.sin(wx * 1.3 + t * 2.2) * Math.cos(wz * 2.5 - t * 1.6);
+            if (glint + dither * 0.25 > 0.72) {
+              rgb = night > 0.45 ? [185, 212, 245] : [235, 252, 255];
+            } else if (glint > 0.35) {
+              rgb = lerpRgb(rgb, [145, 232, 234], 0.35);
+            }
+          } else if (wz < -11.2) {
+            // Coastal concrete seawall
+            rgb = night > 0.45 ? [64, 72, 86] : [176, 184, 192];
+          } else if (wz < -7.5) {
+            // Coastal asphalt road + Enoden railway tracks + zebra crosswalk
+            const asphalt = night > 0.45 ? [34, 40, 52] : [82, 90, 102];
+            const isRail = Math.abs(wz + 9.55) < 0.08 || Math.abs(wz + 8.65) < 0.08;
+            const isSleeper = wz > -9.7 && wz < -8.5 && Math.abs(((wx * 1.6) % 1 + 1) % 1 - 0.5) < 0.22;
+            const isCrosswalk = Math.abs(wx) < 1.55 && wz > -10.9 && wz < -7.8 && ((Math.floor((wx + 1.55) * 2.1) & 1) === 0);
+            if (isRail) {
+              rgb = night > 0.45 ? [110, 120, 134] : [188, 196, 206];
+            } else if (isCrosswalk) {
+              rgb = night > 0.45 ? [168, 176, 188] : [238, 242, 246];
+            } else if (isSleeper) {
+              rgb = night > 0.45 ? [46, 40, 38] : [96, 76, 58];
+            } else {
+              rgb = asphalt;
+            }
+          } else if (wz < -7.15) {
+            // Sidewalk curb
+            rgb = night > 0.45 ? [72, 78, 92] : [192, 196, 202];
           } else {
-            rgb = pal.grassMid;
-          }
+            const pathOffset = Math.sin(wz * 0.55) * 0.28;
+            const isPath = (Math.abs(wx - pathOffset) < 0.68 && wz > 0.8 && wz < 12.0) ||
+              (Math.abs(wx) < 0.72 && wz >= -7.15 && wz < -0.6);
+            const wave = Math.sin(wx * 1.4 + wz * 1.1) * 0.35 + Math.cos(wx * 2.9 - wz * 2.1) * 0.25;
 
-          if (Math.abs(wx) < 1.8 && Math.abs(wz) < 1.05) {
-            rgb = lerpRgb(rgb, pal.grassDark, 0.45);
-          }
+            if (isPath && (wave + dither > -0.25)) {
+              rgb = lerpRgb(pal.woodMid, pal.grassMid, 0.25);
+            } else if (wave + dither > 0.24) {
+              rgb = pal.grassLight;
+            } else if (wave + dither < -0.24) {
+              rgb = pal.grassBack;
+            } else {
+              rgb = pal.grassMid;
+            }
 
-          if (pal.puddleAlpha > 0.2 && Math.sin(wx * 1.9) * Math.cos(wz * 1.7) > 0.68) {
-            rgb = lerpRgb(rgb, pal.skyStops[3], 0.55);
+            if (Math.abs(wx) < 1.8 && Math.abs(wz) < 1.05) {
+              rgb = lerpRgb(rgb, pal.grassDark, 0.45);
+            }
+
+            if (pal.puddleAlpha > 0.2 && Math.sin(wx * 1.9) * Math.cos(wz * 1.7) > 0.68) {
+              rgb = lerpRgb(rgb, pal.skyStops[3], 0.55);
+            }
           }
 
           if (lanternOn) {
@@ -1020,6 +1078,67 @@
       for (const fp of this.fencePosts) {
         box(fp.x - 0.08, 0, fp.z - 0.08, fp.x + 0.08, 0.7, fp.z + 0.08, pal.woodDark, TEXTURES.wood);
       }
+
+      // Coastal Ocean Guardrail overlooking the sea (z = -11.35)
+      const railCol = pal.nightFactor > 0.45 ? [116, 128, 146] : [224, 232, 240];
+      box(-16.0, 0.68, -11.42, 16.0, 0.78, -11.3, railCol, TEXTURES.solid);
+      box(-16.0, 0.36, -11.42, 16.0, 0.43, -11.32, railCol, TEXTURES.solid);
+      for (let rx = -15.5; rx <= 15.5; rx += 3.1) {
+        box(rx - 0.06, 0, -11.43, rx + 0.06, 0.82, -11.29, railCol, TEXTURES.solid);
+      }
+
+      // Retro Green & Cream Enoden Coastal Tram gliding along z = -9.1
+      const trainX = ((t * 2.6) % 44) - 22;
+      if (trainX > -21 && trainX < 21) {
+        const tx0 = trainX - 3.6;
+        const tx1 = trainX + 3.6;
+        const winLit = (pal.nightFactor > 0.4 || lanternOn) ? [255, 224, 130] : [138, 198, 220];
+        box(tx0, 0.3, -9.5, tx1, 1.02, -8.7, [38, 118, 76], TEXTURES.solid); // Green lower body
+        box(tx0, 1.02, -9.5, tx1, 1.66, -8.7, [242, 234, 204], TEXTURES.solid); // Cream upper body
+        box(tx0 + 0.1, 1.66, -9.45, tx1 - 0.1, 1.84, -8.75, [152, 160, 168], TEXTURES.solid); // Roof
+        box(tx0 + 2.2, 1.84, -9.3, tx0 + 3.8, 2.02, -8.9, [118, 126, 136], TEXTURES.solid); // AC unit
+        for (let wx = tx0 + 0.4; wx <= tx1 - 0.7; wx += 1.05) {
+          box(wx, 1.12, -9.53, wx + 0.65, 1.54, -8.67, winLit, TEXTURES.solid);
+        }
+        // Dark wheels/bogies
+        box(tx0 + 0.6, 0.04, -9.42, tx0 + 1.9, 0.32, -8.78, [34, 38, 44], TEXTURES.solid);
+        box(tx1 - 1.9, 0.04, -9.42, tx1 - 0.6, 0.32, -8.78, [34, 38, 44], TEXTURES.solid);
+      }
+
+      // Railroad Crossing Signal & Gate (left of crosswalk)
+      const crossActive = Math.abs(trainX) < 9.5;
+      const blink = crossActive && Math.sin(t * 8) > 0;
+      box(-2.25, 0, -7.75, -2.13, 2.25, -7.63, [222, 184, 48], TEXTURES.solid);
+      box(-2.55, 1.8, -7.73, -1.83, 2.02, -7.65, [232, 194, 52], TEXTURES.solid);
+      box(-2.38, 1.48, -7.72, -2.0, 1.72, -7.62, blink ? [255, 62, 56] : [118, 34, 34], TEXTURES.solid);
+      const gateArmY = crossActive ? 0.85 : 1.55;
+      box(-2.13, 0.78, -7.72, -0.55, gateArmY, -7.66, [236, 196, 48], TEXTURES.solid);
+
+      // Coastal Traffic Light & Street Sign (right of crosswalk)
+      box(2.25, 0, -7.75, 2.35, 2.75, -7.65, [176, 184, 194], TEXTURES.solid);
+      box(2.14, 1.72, -7.78, 2.46, 2.38, -7.6, [52, 58, 66], TEXTURES.solid);
+      box(2.22, 2.1, -7.8, 2.38, 2.28, -7.58, [242, 64, 58], TEXTURES.solid);
+      box(2.22, 1.8, -7.8, 2.38, 1.98, -7.58, [56, 214, 112], TEXTURES.solid);
+      box(3.85, 0, -11.15, 3.92, 2.05, -11.08, [178, 186, 196], TEXTURES.solid);
+      box(3.55, 1.62, -11.18, 4.22, 2.12, -11.06, [240, 244, 248], TEXTURES.solid);
+
+      // Cozy Blue-Roofed Coastal House & Parked Retro Sedan (West Meadow)
+      const winHouse = pal.nightFactor > 0.4 ? [255, 218, 128] : [118, 174, 208];
+      box(-13.6, 0, -5.6, -9.6, 2.35, -2.2, [238, 242, 246], TEXTURES.solid); // White walls
+      box(-13.9, 2.35, -5.9, -9.3, 2.72, -1.9, [42, 94, 172], TEXTURES.roof); // Blue tiled roof base
+      box(-13.4, 2.72, -5.4, -9.8, 3.05, -2.4, [52, 108, 188], TEXTURES.roof); // Upper blue roof
+      box(-12.9, 1.25, -2.22, -12.0, 1.85, -2.15, winHouse, TEXTURES.solid);
+      box(-11.2, 1.25, -2.22, -10.3, 1.85, -2.15, winHouse, TEXTURES.solid);
+      box(-9.62, 1.2, -3.5, -9.2, 1.5, -2.4, [244, 246, 250], TEXTURES.solid); // Side balcony
+      box(-13.8, 0, -2.1, -9.4, 0.55, -1.88, [172, 178, 186], TEXTURES.solid); // Stone garden wall
+      // Utility pole
+      box(-8.65, 0, -2.55, -8.5, 3.6, -2.4, [154, 158, 166], TEXTURES.solid);
+      // Parked Retro Cream & Coral-Stripe Car by roadside
+      box(-10.8, 0.14, -6.65, -8.8, 0.58, -5.75, [244, 232, 198], TEXTURES.solid);
+      box(-10.35, 0.58, -6.6, -9.25, 0.92, -5.8, [236, 238, 244], TEXTURES.solid);
+      box(-10.82, 0.3, -6.66, -8.78, 0.42, -5.74, [218, 86, 62], TEXTURES.solid);
+      box(-10.6, 0, -6.68, -10.2, 0.24, -5.72, [34, 38, 44], TEXTURES.solid);
+      box(-9.4, 0, -6.68, -9.0, 0.24, -5.72, [34, 38, 44], TEXTURES.solid);
     }
 
     _computeRelativeView(wx, wz, facingYaw) {
@@ -1484,7 +1603,7 @@
         }, camRot, horizonY);
       }
 
-      // 3. Rounded Potted Shrubs
+      // 3. Rounded Potted Shrubs & Blue Hydrangeas (Ajisai)
       const pots = [[-1.95, 0.95, 0.65], [2.05, 0.95, 0.72], [2.52, 0.88, 0.56]];
       for (const [px, pz, s] of pots) {
         this._drawBillboardSprite(px, 0, pz, s, s * 1.15, (u, v) => {
@@ -1497,6 +1616,21 @@
           if (d <= 0.34) return (u + v < 0.78) ? pal.leafHi : (d > 0.24 ? pal.leafDark : pal.leafMid);
           return null;
         }, camRot, horizonY);
+      }
+
+      if (this.hydrangeas) {
+        for (const hy of this.hydrangeas) {
+          this._drawBillboardSprite(hy.x, 0, hy.z, hy.r * 1.4, hy.r, (u, v) => {
+            const d = Math.hypot(u - 0.5, (v - 0.55) * 1.15);
+            if (d > 0.46) return null;
+            const cluster = Math.sin(u * 26) * Math.cos(v * 24);
+            if (v < 0.74 && cluster > 0.15) {
+              if (hy.color === 'violet') return cluster > 0.55 ? [184, 168, 246] : [132, 114, 218];
+              return cluster > 0.55 ? [156, 206, 250] : [96, 152, 232];
+            }
+            return d > 0.36 ? pal.leafDark : pal.leafMid;
+          }, camRot, horizonY);
+        }
       }
 
       // 4. Shop Owner behind counter (waves / cooks actively while 30s dish is cooking!)

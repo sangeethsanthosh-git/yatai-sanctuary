@@ -359,7 +359,7 @@ server.on('upgrade', (req, socket) => {
         const nx = Number(data.x);
         const ny = Number(data.y);
         if (Number.isFinite(nx)) player.x = Math.max(18, Math.min(422, Number(nx.toFixed(1))));
-        if (Number.isFinite(ny)) player.y = Math.max(196, Math.min(234, Number(ny.toFixed(1))));
+        if (Number.isFinite(ny)) player.y = Math.max(176, Math.min(236, Number(ny.toFixed(1))));
         player.dir = data.dir === -1 ? -1 : 1;
         const nyaw = Number(data.yaw);
         if (Number.isFinite(nyaw)) player.yaw = Number(nyaw.toFixed(2));

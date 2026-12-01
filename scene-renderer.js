@@ -1204,8 +1204,8 @@
       if ((vx !== 0 || vy !== 0) && !p.sitting) {
         const mag = Math.hypot(vx, vy) || 1;
         const speed = 44;
-        p.x = Math.max(22, Math.min(418, p.x + (vx / mag) * speed * dt));
-        p.y = Math.max(198, Math.min(232, p.y + (vy / mag) * (speed * 0.6) * dt));
+        p.x = Math.max(20, Math.min(420, p.x + (vx / mag) * speed * dt));
+        p.y = Math.max(178, Math.min(234, p.y + (vy / mag) * (speed * 0.6) * dt));
         if (Math.abs(vx) > 0.05) p.dir = vx >= 0 ? 1 : -1;
         p.yaw = Math.atan2(-vx, -vy);
         p.walking = true;
@@ -1563,6 +1563,35 @@
     }
 
     _drawHorizonAndMeadow(pal, windPhase) {
+      // Distant Sparkling Turquoise Ocean Band (y = 186..199) & Coastal Enoden Tram
+      const night = pal.nightFactor;
+      const seaTop = night > 0.45 ? [14, 30, 58] : (this.targetSeason === 'rainy' ? [38, 82, 106] : [22, 128, 184]);
+      const seaBot = night > 0.45 ? [20, 48, 86] : (this.targetSeason === 'rainy' ? [48, 108, 128] : [40, 184, 178]);
+      for (let y = 186; y < 200; y++) {
+        const seaRgb = lerpRgb(seaTop, seaBot, (y - 186) / 14);
+        for (let x = 0; x < W; x++) {
+          let c = seaRgb;
+          if (Math.sin(x * 0.25 + windPhase * 1.4 + y) > 0.88) {
+            c = night > 0.45 ? [175, 206, 240] : [232, 250, 255];
+          }
+          this.px(x, y, c);
+        }
+      }
+
+      // Coastal guardrail & gliding green/cream Enoden tram along the sea
+      const railC = night > 0.45 ? [90, 102, 118] : [214, 224, 232];
+      this.hline(0, W - 1, 198, railC);
+      const trainX = Math.round(((this.time * 24) % (W + 120)) - 60);
+      if (trainX > -56 && trainX < W + 10) {
+        const winC = (night > 0.4 || this.isLanternOn()) ? [255, 224, 130] : [138, 198, 220];
+        this.rect(trainX, 189, 52, 4, [242, 234, 204]);
+        this.rect(trainX, 193, 52, 4, [38, 118, 76]);
+        this.rect(trainX + 1, 188, 50, 1, [148, 156, 164]);
+        for (let wx = trainX + 4; wx < trainX + 48; wx += 7) {
+          this.rect(wx, 190, 4, 2, winC);
+        }
+      }
+
       for (let x = 0; x < W; x++) {
         const ridge = 200 + Math.round(Math.sin(x * 0.022) * 1.5 + Math.cos(x * 0.055) * 0.8);
         for (let y = ridge; y < H; y++) {
@@ -2016,6 +2045,14 @@
       this._drawPottedPlant(231 + OX, 195, 11, 9, pal, windPhase, 0.3, 1.0);
       this._drawPottedPlant(345 + OX, 194, 12, 10, pal, windPhase, 1.5, 1.15);
       this._drawPottedPlant(360 + OX, 197, 9, 7, pal, windPhase, 2.4, 0.8);
+
+      // Blue Hydrangea (Ajisai) clusters along the coastal meadow
+      for (const [hx, hy] of [[68, 202], [116, 204], [386, 202]]) {
+        this.circleFilled(hx, hy, 5, pal.leafMid);
+        this.circleFilled(hx - 2, hy - 1, 2, [104, 162, 238]);
+        this.circleFilled(hx + 2, hy - 2, 2, [148, 198, 248]);
+        this.px(hx, hy + 1, [132, 118, 222]);
+      }
     }
 
     _drawPottedPlant(px, py, pw, ph, pal, windPhase, phaseOff, scale) {
