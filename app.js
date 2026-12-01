@@ -201,8 +201,8 @@
 
     if (viewMode === '3d') {
       fpRenderer.syncFrom2DPlayer();
-      canvas.width = 320;
-      canvas.height = 180;
+      canvas.width = 440;
+      canvas.height = 240;
       canvas.classList.add('is-3d');
       viewToggleBtn.setAttribute('aria-pressed', 'true');
       viewLabel.textContent = '2D View';
