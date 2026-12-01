@@ -74,6 +74,7 @@
   const chatFeed = document.getElementById('chat-feed');
 
   const viewButtons = Array.from(document.querySelectorAll('[data-view-btn]'));
+  const viewSelect = document.getElementById('view-select');
   const seasonButtons = Array.from(document.querySelectorAll('[data-season-btn]'));
   const timeButtons = Array.from(document.querySelectorAll('[data-time-btn]'));
   const emoteButtons = Array.from(document.querySelectorAll('[data-emote-btn]'));
@@ -757,6 +758,9 @@
       btn.classList.toggle('is-active', match);
       btn.setAttribute('aria-pressed', String(match));
     }
+    if (viewSelect && viewSelect.value !== mode) {
+      viewSelect.value = mode;
+    }
 
     canvas.width = 440;
     canvas.height = 240;
@@ -1082,6 +1086,9 @@
     btn.addEventListener('click', () => {
       setViewMode(btn.getAttribute('data-view-btn'));
     });
+  }
+  if (viewSelect) {
+    viewSelect.addEventListener('change', () => setViewMode(viewSelect.value));
   }
 
   menuOpenBtn.addEventListener('click', () => {

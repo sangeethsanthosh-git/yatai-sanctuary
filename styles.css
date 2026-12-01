@@ -392,6 +392,80 @@ body {
   color: var(--accent);
 }
 
+/* Universal Clean Top Dropdowns & Single-Row Quick Bar */
+.top-quick-bar {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.35rem;
+  background: rgba(11, 20, 32, 0.82);
+  border: 1.5px solid var(--hud-border);
+  border-radius: 10px;
+  backdrop-filter: blur(8px);
+}
+
+.hud-select {
+  padding: 0.3rem 0.55rem;
+  border-radius: 7px;
+  border: 1px solid var(--hud-border);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--hud-ink);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.hud-select option {
+  background: #0f172a;
+  color: #f8fafc;
+}
+
+.dir-pill {
+  color: #fde68a;
+  cursor: pointer;
+  border-color: rgba(253, 230, 138, 0.4);
+}
+.dir-pill:hover {
+  background: rgba(250, 204, 21, 0.18);
+}
+
+.mobile-tray-btn.is-always {
+  display: inline-flex;
+  width: 32px;
+  height: 30px;
+  border-radius: 7px;
+  box-shadow: none;
+}
+
+.controls-dropdown {
+  display: none;
+  pointer-events: auto;
+  flex-direction: column;
+  gap: 0.42rem;
+  width: min(270px, 84vw);
+  padding: 0.55rem;
+  background: rgba(11, 20, 32, 0.94);
+  border: 1.5px solid var(--hud-border);
+  border-radius: 12px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.48);
+  backdrop-filter: blur(10px);
+}
+
+.top-right-stack.is-open .controls-dropdown {
+  display: flex;
+}
+
+.controls-dropdown .hud-tools,
+.controls-dropdown .season-icon-dock {
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
+  background: rgba(255, 255, 255, 0.04);
+  padding: 0.38rem;
+  gap: 0.35rem;
+}
+
 /* Proximity Private Messaging */
 .pm-nearby-fab {
   position: fixed;
@@ -1002,36 +1076,12 @@ dialog::backdrop {
     align-items: flex-end;
   }
 
-  .mobile-tray-btn {
-    display: inline-flex;
-  }
-
   .mobile-chat-btn {
     display: inline-flex;
     position: fixed;
     right: max(0.6rem, env(safe-area-inset-right));
     bottom: max(0.6rem, env(safe-area-inset-bottom));
     z-index: 32;
-  }
-
-  .top-right-stack .hud-tools,
-  .top-right-stack .season-icon-dock {
-    display: none;
-  }
-
-  .top-right-stack.is-open .hud-tools,
-  .top-right-stack.is-open .season-icon-dock {
-    display: flex;
-    flex-wrap: wrap;
-    width: min(260px, 82vw);
-    max-width: none;
-    overflow: visible;
-    padding: 0.5rem;
-    gap: 0.35rem;
-    background: rgba(11, 20, 32, 0.94);
-    border: 1.5px solid var(--hud-border);
-    border-radius: 12px;
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
   }
 
   .top-right-stack.is-open {

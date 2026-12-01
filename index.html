@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=36" />
+  <link rel="stylesheet" href="styles.css?v=37" />
 </head>
 <body data-season="summer" data-time="day" data-art="ghibi">
   <main class="sanctuary" id="sanctuary">
@@ -44,53 +44,49 @@
           <span id="cooking-pill-text">Cooking... 30s</span>
         </div>
 
-        <div class="minimap-card" id="minimap-card">
-          <canvas id="minimap-canvas" width="136" height="92" title="Click to open World Map &amp; Place Directions"></canvas>
-          <button type="button" class="minimap-dir-bar" id="minimap-dir-btn" title="Open World Map &amp; Place Pointers">
-            <span id="minimap-dir-text">Map · All Places</span>
-          </button>
-        </div>
+        <button type="button" class="hud-pill dir-pill" id="minimap-dir-btn" title="Open World Map &amp; Place Directions">
+          <span id="minimap-dir-text">Yatai Meadow · Map</span>
+        </button>
       </div>
 
       <div class="top-right-stack" id="top-right-stack">
-        <button type="button" class="mobile-tray-btn" id="mobile-tray-toggle" aria-expanded="false" aria-label="Controls menu" title="Controls">
-          <span>☰</span>
-        </button>
-        <div class="hud-tools" role="toolbar" aria-label="View mode and sanctuary controls">
-          <div class="view-switch" role="group" aria-label="Camera view">
-            <button type="button" class="tool-btn is-active" data-view-btn="2d" aria-pressed="true">2D View</button>
-            <button type="button" class="tool-btn" data-view-btn="3d-third" aria-pressed="false">3D Body</button>
-            <button type="button" class="tool-btn" data-view-btn="3d-fpv" aria-pressed="false">3D FPV</button>
-          </div>
-
-          <span class="dock-sep" aria-hidden="true"></span>
-
+        <div class="top-quick-bar">
+          <select id="view-select" class="hud-select" aria-label="Camera view">
+            <option value="2d">2D View</option>
+            <option value="3d-third">3D Body</option>
+            <option value="3d-fpv">3D FPV</option>
+          </select>
           <button type="button" class="tool-btn is-menu-btn" id="menu-open-btn">
             <span>Menu</span>
           </button>
-
           <button type="button" class="tool-btn" id="map-open-btn" title="Open World Map &amp; Place Directions">
             <span>Map</span>
           </button>
-
-          <button type="button" class="tool-btn is-active" id="art-toggle" aria-pressed="true" title="Switch between Ghibli Painterly and Pixel Art style">
-            <span id="art-label">Style: Ghibli</span>
-          </button>
-
-          <button type="button" class="tool-btn" id="sound-toggle" aria-pressed="false">
-            <span id="sound-label">Sound: Off</span>
-          </button>
-
-          <button type="button" class="tool-btn" id="options-open-btn">
-            <span>Options</span>
-          </button>
-
-          <button type="button" class="tool-btn" id="zen-toggle" aria-pressed="false">
-            <span>Zen</span>
+          <button type="button" class="mobile-tray-btn is-always" id="mobile-tray-toggle" aria-expanded="false" aria-label="More controls" title="More controls">
+            <span>☰</span>
           </button>
         </div>
 
-        <div class="dock-group season-icon-dock" role="group" aria-label="Seasons, day or night, lantern, and motion">
+        <div class="controls-dropdown" id="controls-dropdown">
+          <div class="hud-tools" role="toolbar" aria-label="View mode and sanctuary controls">
+            <button type="button" class="tool-btn is-active" id="art-toggle" aria-pressed="true" title="Switch between Ghibli Painterly and Pixel Art style">
+              <span id="art-label">Style: Ghibli</span>
+            </button>
+
+            <button type="button" class="tool-btn" id="sound-toggle" aria-pressed="false">
+              <span id="sound-label">Sound: Off</span>
+            </button>
+
+            <button type="button" class="tool-btn" id="options-open-btn">
+              <span>Options</span>
+            </button>
+
+            <button type="button" class="tool-btn" id="zen-toggle" aria-pressed="false">
+              <span>Zen</span>
+            </button>
+          </div>
+
+          <div class="dock-group season-icon-dock" role="group" aria-label="Seasons, day or night, lantern, and motion">
           <button type="button" class="dock-btn icon-btn" data-season-btn="spring" aria-pressed="false" aria-label="Spring" title="Spring">
             <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="4.2" r="2.2" fill="currentColor"/><circle cx="11.6" cy="6.8" r="2.2" fill="currentColor"/><circle cx="10.2" cy="11" r="2.2" fill="currentColor"/><circle cx="5.8" cy="11" r="2.2" fill="currentColor"/><circle cx="4.4" cy="6.8" r="2.2" fill="currentColor"/><circle cx="8" cy="8" r="1.4" fill="#1b1405" opacity="0.45"/></svg>
           </button>
@@ -122,6 +118,7 @@
             <svg id="icon-pause" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3" width="2.8" height="10" rx="0.8" fill="currentColor"/><rect x="9.2" y="3" width="2.8" height="10" rx="0.8" fill="currentColor"/></svg>
             <svg id="icon-play" viewBox="0 0 16 16" aria-hidden="true" hidden><path d="M4.5 3.2 13 8l-8.5 4.8Z" fill="currentColor"/></svg>
           </button>
+          </div>
         </div>
       </div>
     </header>
@@ -385,10 +382,10 @@
     </div>
   </dialog>
 
-  <script src="scene-renderer.js?v=36"></script>
-  <script src="first-person-renderer.js?v=36"></script>
-  <script src="audio-engine.js?v=36"></script>
-  <script src="presence.js?v=36"></script>
-  <script src="app.js?v=36"></script>
+  <script src="scene-renderer.js?v=37"></script>
+  <script src="first-person-renderer.js?v=37"></script>
+  <script src="audio-engine.js?v=37"></script>
+  <script src="presence.js?v=37"></script>
+  <script src="app.js?v=37"></script>
 </body>
 </html>
