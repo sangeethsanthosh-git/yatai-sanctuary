@@ -20,12 +20,8 @@
       'The calico cat purrs softly and flicks its tail.',
       'The stall cat leans into your hand with sleepy eyes.'
     ],
-    chime: [
-      'The glass wind chime rings cleanly in the breeze.'
-    ],
-    bell: [
-      'Ding-ding! The old bicycle bell echoes softly.'
-    ],
+    chime: ['The glass wind chime rings cleanly in the breeze.'],
+    bell: ['Ding-ding! The old bicycle bell echoes softly.'],
     sit: 'You take a quiet seat on the wooden bench beside the stall.',
     stand: 'You stand up on the meadow path.',
     thought: 'Your thought lifts into the sky and drifts away gently.'
@@ -41,9 +37,13 @@
   const whisperToast = document.getElementById('whisper-toast');
   const chatFeed = document.getElementById('chat-feed');
 
+  const viewToggleBtn = document.getElementById('view-toggle');
+  const viewLabel = document.getElementById('view-label');
+
   const seasonButtons = Array.from(document.querySelectorAll('[data-season-btn]'));
   const timeButtons = Array.from(document.querySelectorAll('[data-time-btn]'));
   const emoteButtons = Array.from(document.querySelectorAll('[data-emote-btn]'));
+  const dpadButtons = Array.from(document.querySelectorAll('[data-dpad]'));
 
   const autoCycleBtn = document.getElementById('auto-cycle-toggle');
   const motionToggleBtn = document.getElementById('motion-toggle');
@@ -63,7 +63,6 @@
   const chatForm = document.getElementById('chat-form');
   const chatInput = document.getElementById('chat-input');
 
-  // Options modal & Avatar customization controls
   const optionsDialog = document.getElementById('options-dialog');
   const optionsOpenBtn = document.getElementById('options-open-btn');
   const tabButtons = Array.from(document.querySelectorAll('[data-tab-btn]'));
@@ -86,7 +85,6 @@
   const thoughtForm = document.getElementById('thought-form');
   const thoughtInput = document.getElementById('thought-input');
 
-  // Fallback for browsers lacking dialog closedby="any"
   if (!('closedBy' in HTMLDialogElement.prototype)) {
     const outside = (e, dialog) => {
       const r = dialog.getBoundingClientRect();
@@ -130,9 +128,11 @@
 
   const renderer = new window.PixelSceneRenderer(canvas);
   renderer.setPlayerProfile(currentProfile);
+  const fpRenderer = new window.FirstPersonRenderer(canvas, renderer);
   const audio = new window.CozyAudioEngine();
   const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 
+  let viewMode = '2d'; // '2d' | '3d'
   let activeSeason = 'summer';
   let activeTimeOfDay = 'day';
   let userPaused = false;
@@ -144,6 +144,7 @@
   let rafId = null;
   let lastFrameTime = 0;
   const keysDown = new Set();
+  const touchDir = new Set();
   const overlayNodes = new Map();
 
   function showWhisper(text) {
@@ -176,13 +177,49 @@
   }
 
   function syncSitUI() {
-    const sitting = renderer.isPlayerSitting();
+    const sitting = viewMode === '3d' ? fpRenderer.cam.sitting : renderer.isPlayerSitting();
     sitBtn.setAttribute('aria-pressed', String(sitting));
     sitBtn.textContent = sitting ? 'Sitting' : 'Standing';
   }
 
   function updateReadout() {
     badgeText.textContent = SEASON_META[activeSeason][activeTimeOfDay];
+  }
+
+  function renderActiveScene() {
+    if (viewMode === '3d') {
+      fpRenderer.render();
+    } else {
+      renderer.render();
+    }
+  }
+
+  function setViewMode(mode) {
+    if (mode !== '2d' && mode !== '3d') return;
+    if (mode === viewMode) return;
+    viewMode = mode;
+
+    if (viewMode === '3d') {
+      fpRenderer.syncFrom2DPlayer();
+      canvas.width = 320;
+      canvas.height = 180;
+      canvas.classList.add('is-3d');
+      viewToggleBtn.setAttribute('aria-pressed', 'true');
+      viewLabel.textContent = '2D View';
+      showWhisper('1st-Person 3D: Drag to look around, WASD to walk, Space to hop, click objects or visitors.');
+    } else {
+      fpRenderer.syncTo2DPlayer();
+      canvas.width = 440;
+      canvas.height = 240;
+      canvas.classList.remove('is-3d');
+      viewToggleBtn.setAttribute('aria-pressed', 'false');
+      viewLabel.textContent = '1st Person';
+      showWhisper('2D View: Use WASD / Arrows or click the grass to walk.');
+    }
+
+    renderActiveScene();
+    syncWorldOverlays();
+    syncSitUI();
   }
 
   function selectSeason(seasonKey, immediate = false) {
@@ -203,7 +240,7 @@
 
     if (userPaused || tabHidden) {
       renderer.update(0);
-      renderer.render();
+      renderActiveScene();
     }
   }
 
@@ -225,11 +262,10 @@
 
     if (userPaused || tabHidden) {
       renderer.update(0);
-      renderer.render();
+      renderActiveScene();
     }
   }
 
-  // Real-time multiplayer presence
   const presence = new window.SanctuaryPresence({
     initialProfile: currentProfile,
     onPresence: (snapshot) => {
@@ -282,12 +318,11 @@
     currentProfile = Object.assign({}, currentProfile, draft);
     renderer.setPlayerProfile(currentProfile);
     presence.sendProfile(currentProfile);
-    if (!shouldRunLoop()) renderer.render();
+    if (!shouldRunLoop()) renderActiveScene();
   }
 
-  // Sync nametags & speech bubbles smoothly over canvas
   function syncWorldOverlays() {
-    const entities = renderer.getOverlayEntities();
+    const entities = viewMode === '3d' ? fpRenderer.getOverlayEntities() : renderer.getOverlayEntities();
     const seen = new Set();
 
     for (const ent of entities) {
@@ -328,14 +363,25 @@
     }
   }
 
-  function updateKeyboardInputVector() {
-    let vx = 0;
-    let vy = 0;
-    if (keysDown.has('KeyA') || keysDown.has('ArrowLeft')) vx -= 1;
-    if (keysDown.has('KeyD') || keysDown.has('ArrowRight')) vx += 1;
-    if (keysDown.has('KeyW') || keysDown.has('ArrowUp')) vy -= 1;
-    if (keysDown.has('KeyS') || keysDown.has('ArrowDown')) vy += 1;
-    renderer.setInputVector(vx, vy);
+  function updateMovementInputs() {
+    let x = 0;
+    let y = 0;
+    if (keysDown.has('KeyA') || touchDir.has('left')) x -= 1;
+    if (keysDown.has('KeyD') || touchDir.has('right')) x += 1;
+    if (keysDown.has('KeyW') || keysDown.has('ArrowUp') || touchDir.has('up')) y -= 1;
+    if (keysDown.has('KeyS') || keysDown.has('ArrowDown') || touchDir.has('down')) y += 1;
+
+    if (viewMode === '3d') {
+      let turn = 0;
+      if (keysDown.has('ArrowLeft') || keysDown.has('KeyQ')) turn += 1;
+      if (keysDown.has('ArrowRight') || keysDown.has('KeyE')) turn -= 1;
+      // In 3D: fwd = -y (W=+1, S=-1), strafe = x (D=+1, A=-1)
+      fpRenderer.setMovement(-y, x, turn);
+    } else {
+      if (keysDown.has('ArrowLeft')) x -= 1;
+      if (keysDown.has('ArrowRight')) x += 1;
+      renderer.setInputVector(Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, y)));
+    }
   }
 
   function shouldRunLoop() {
@@ -367,7 +413,12 @@
     }
 
     renderer.update(dt);
-    renderer.render();
+    if (viewMode === '3d') {
+      fpRenderer.update(dt);
+      fpRenderer.render();
+    } else {
+      renderer.render();
+    }
     syncWorldOverlays();
     syncSitUI();
     presence.sendMove(renderer.getPlayerPose());
@@ -387,7 +438,6 @@
     }
   }
 
-  // Keyboard WASD / Arrow movement (disabled while typing or inside modal)
   function isTypingTarget(target) {
     if (!target) return false;
     const tag = target.tagName;
@@ -396,10 +446,13 @@
 
   window.addEventListener('keydown', (event) => {
     if (isTypingTarget(event.target)) return;
-    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) {
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) {
       event.preventDefault();
       keysDown.add(event.code);
-      updateKeyboardInputVector();
+      updateMovementInputs();
+    } else if (event.code === 'Space' && viewMode === '3d') {
+      event.preventDefault();
+      fpRenderer.jump();
     } else if (event.key === 'Enter' && document.activeElement !== chatInput) {
       chatInput.focus();
     }
@@ -407,16 +460,39 @@
 
   window.addEventListener('keyup', (event) => {
     if (keysDown.delete(event.code)) {
-      updateKeyboardInputVector();
+      updateMovementInputs();
     }
   });
 
   window.addEventListener('blur', () => {
     keysDown.clear();
-    updateKeyboardInputVector();
+    touchDir.clear();
+    updateMovementInputs();
   });
 
-  // Season & Time controls
+  // Touch D-pad handlers for phones/tablets
+  for (const btn of dpadButtons) {
+    const dir = btn.getAttribute('data-dpad');
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      touchDir.add(dir);
+      updateMovementInputs();
+    });
+    const release = () => {
+      touchDir.delete(dir);
+      updateMovementInputs();
+    };
+    btn.addEventListener('pointerup', release);
+    btn.addEventListener('pointercancel', release);
+    btn.addEventListener('pointerleave', release);
+  }
+
+  // View toggle button (2D <-> 1st Person)
+  viewToggleBtn.addEventListener('click', () => {
+    setViewMode(viewMode === '2d' ? '3d' : '2d');
+  });
+
+  // Season & Time buttons
   for (const btn of seasonButtons) {
     btn.addEventListener('click', () => {
       autoCycleElapsed = 0;
@@ -431,7 +507,6 @@
     });
   }
 
-  // Emotes
   for (const btn of emoteButtons) {
     btn.addEventListener('click', () => {
       const emote = btn.getAttribute('data-emote-btn');
@@ -446,11 +521,10 @@
       } else if (emote === 'wave') {
         showWhisper('You offer a friendly wave to everyone nearby.');
       }
-      if (!shouldRunLoop()) renderer.render();
+      if (!shouldRunLoop()) renderActiveScene();
     });
   }
 
-  // Chat submit
   chatForm.addEventListener('submit', (event) => {
     event.preventDefault();
     const text = chatInput.value.trim();
@@ -464,32 +538,34 @@
     syncWorldOverlays();
   });
 
-  // Sit / Stand bench toggle
   sitBtn.addEventListener('click', () => {
-    const nextSit = !renderer.isPlayerSitting();
-    renderer.setPlayerSitting(nextSit);
+    if (viewMode === '3d') {
+      const nextSit = !fpRenderer.cam.sitting;
+      fpRenderer.setSitting(nextSit);
+      showWhisper(nextSit ? WHISPERS.sit : WHISPERS.stand);
+    } else {
+      const nextSit = !renderer.isPlayerSitting();
+      renderer.setPlayerSitting(nextSit);
+      showWhisper(nextSit ? WHISPERS.sit : WHISPERS.stand);
+    }
     syncSitUI();
     presence.sendMove(renderer.getPlayerPose());
-    showWhisper(nextSit ? WHISPERS.sit : WHISPERS.stand);
     if (!shouldRunLoop()) {
-      renderer.render();
+      renderActiveScene();
       syncWorldOverlays();
     }
   });
 
-  // Lantern toggle
   function toggleLantern() {
     const next = !renderer.isLanternOn();
     renderer.setLantern(next);
     syncLanternUI();
     showWhisper(next ? 'Warm paper lantern glow fills the stall.' : 'The paper lantern rests softly.');
-    if (!shouldRunLoop()) renderer.render();
+    if (!shouldRunLoop()) renderActiveScene();
   }
   lanternBtn.addEventListener('click', toggleLantern);
 
-  // Canvas hit-testing: players, stall objects, or click-to-walk on meadow
-  canvas.addEventListener('click', (event) => {
-    const hit = renderer.hitTestClient(event.clientX, event.clientY);
+  function handleSceneHit(hit) {
     if (hit.kind === 'peer') {
       const peer = hit.peer;
       renderer.triggerInteraction('peer', peer.x, peer.y);
@@ -518,13 +594,76 @@
       renderer.triggerInteraction('tea');
       audio.playPour();
       showWhisper(pickWhisper(WHISPERS.tea));
-    } else if (hit.kind === 'walk') {
+    } else if (hit.kind === 'walk' && viewMode === '2d') {
       renderer.setWalkTarget(hit.x, hit.y);
     }
-    if (!shouldRunLoop()) renderer.render();
+  }
+
+  // Canvas Pointer Drag-to-Look (3D) + Click Interaction (2D & 3D)
+  let dragPointerId = null;
+  let dragStartX = 0;
+  let dragStartY = 0;
+  let lastDragX = 0;
+  let lastDragY = 0;
+  let dragMoved = 0;
+
+  canvas.addEventListener('pointerdown', (event) => {
+    dragPointerId = event.pointerId;
+    dragStartX = event.clientX;
+    dragStartY = event.clientY;
+    lastDragX = event.clientX;
+    lastDragY = event.clientY;
+    dragMoved = 0;
+    if (viewMode === '3d' && canvas.setPointerCapture) {
+      canvas.setPointerCapture(event.pointerId);
+    }
   });
 
-  // Options modal & tabs
+  canvas.addEventListener('pointermove', (event) => {
+    if (viewMode === '3d' && dragPointerId === event.pointerId) {
+      const dx = event.clientX - lastDragX;
+      const dy = event.clientY - lastDragY;
+      dragMoved += Math.hypot(dx, dy);
+      lastDragX = event.clientX;
+      lastDragY = event.clientY;
+      fpRenderer.lookBy(-dx * 0.0065, -dy * 0.005);
+      if (!shouldRunLoop()) renderActiveScene();
+      return;
+    }
+
+    if (viewMode === '2d' && !userPaused && !reducedMotionQuery.matches) {
+      const rect = heroStage.getBoundingClientRect();
+      const normX = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      renderer.setPointerParallax(normX);
+    }
+  });
+
+  canvas.addEventListener('pointerup', (event) => {
+    if (dragPointerId !== event.pointerId) return;
+    dragPointerId = null;
+    if (dragMoved > 8) return; // Was a drag-look gesture, not a tap
+
+    if (viewMode === '3d') {
+      const rect = canvas.getBoundingClientRect();
+      const hit = fpRenderer.hitTestCenter(
+        (event.clientX - rect.left) / rect.width,
+        (event.clientY - rect.top) / rect.height
+      );
+      handleSceneHit(hit);
+    } else {
+      const hit = renderer.hitTestClient(event.clientX, event.clientY);
+      handleSceneHit(hit);
+    }
+    if (!shouldRunLoop()) renderActiveScene();
+  });
+
+  canvas.addEventListener('pointercancel', () => {
+    dragPointerId = null;
+  });
+
+  heroStage.addEventListener('pointerleave', () => renderer.setPointerParallax(0));
+
+  // Options dialog & tabs
   function switchOptionsTab(tabName) {
     for (const btn of tabButtons) {
       const active = btn.getAttribute('data-tab-btn') === tabName;
@@ -552,19 +691,16 @@
     optionsDialog.returnValue = '';
   });
 
-  // Avatar customization inputs
   for (const btn of genderButtons) {
     btn.addEventListener('click', () => {
-      const g = btn.getAttribute('data-gender-btn');
-      applyLiveProfileDraft({ gender: g });
+      applyLiveProfileDraft({ gender: btn.getAttribute('data-gender-btn') });
       syncAvatarFormFromProfile(currentProfile);
     });
   }
 
   for (const sw of outfitSwatches) {
     sw.addEventListener('click', () => {
-      const col = sw.getAttribute('data-outfit');
-      applyLiveProfileDraft({ outfitColor: col });
+      applyLiveProfileDraft({ outfitColor: sw.getAttribute('data-outfit') });
       syncAvatarFormFromProfile(currentProfile);
     });
   }
@@ -575,8 +711,7 @@
 
   for (const sw of hairSwatches) {
     sw.addEventListener('click', () => {
-      const col = sw.getAttribute('data-hair');
-      applyLiveProfileDraft({ hairColor: col });
+      applyLiveProfileDraft({ hairColor: sw.getAttribute('data-hair') });
       syncAvatarFormFromProfile(currentProfile);
     });
   }
@@ -601,10 +736,9 @@
     saveStoredProfile(currentProfile);
     syncWorldOverlays();
     optionsDialog.close('save');
-    showWhisper(`Welcome to the stall, ${currentProfile.name}. Use WASD or click the grass to walk.`);
+    showWhisper(`Welcome to the stall, ${currentProfile.name}. Click "1st Person" anytime to step inside!`);
   });
 
-  // Auto cycle & Pause
   autoCycleBtn.addEventListener('click', () => {
     autoCycle = !autoCycle;
     autoCycleElapsed = 0;
@@ -623,7 +757,6 @@
     syncLoopState();
   });
 
-  // Audio controls
   soundBtn.addEventListener('click', async () => {
     const next = !audio.enabled;
     const ok = await audio.setEnabled(next);
@@ -648,7 +781,6 @@
   bindSlider(volWeather, 'weather');
   bindSlider(volPad, 'pad');
 
-  // Zen Mode
   function setZen(on) {
     document.body.classList.toggle('is-zen', on);
     zenBtn.setAttribute('aria-pressed', String(on));
@@ -657,7 +789,6 @@
   zenBtn.addEventListener('click', () => setZen(true));
   zenRestoreBtn.addEventListener('click', () => setZen(false));
 
-  // Focus Timer
   let timerSeconds = 25 * 60;
   let timerDuration = 25 * 60;
   let timerInterval = null;
@@ -711,7 +842,6 @@
     });
   }
 
-  // Release a Thought
   thoughtForm.addEventListener('submit', (event) => {
     event.preventDefault();
     thoughtInput.value = '';
@@ -719,17 +849,8 @@
     audio.playChime();
     optionsDialog.close();
     showWhisper(WHISPERS.thought);
-    if (!shouldRunLoop()) renderer.render();
+    if (!shouldRunLoop()) renderActiveScene();
   });
-
-  // Gentle sky parallax
-  heroStage.addEventListener('pointermove', (event) => {
-    if (userPaused || reducedMotionQuery.matches) return;
-    const rect = heroStage.getBoundingClientRect();
-    const normX = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-    renderer.setPointerParallax(normX);
-  });
-  heroStage.addEventListener('pointerleave', () => renderer.setPointerParallax(0));
 
   document.addEventListener('visibilitychange', () => {
     tabHidden = document.hidden;
@@ -740,17 +861,15 @@
     if (reducedMotionQuery.matches) renderer.setPointerParallax(0);
   });
 
-  // Initial setup
   syncMotionButtonUI();
   syncSitUI();
   renderTimer();
   selectTimeOfDay('day', true);
   selectSeason('summer', true);
-  renderer.render();
+  renderActiveScene();
   syncWorldOverlays();
   syncLoopState();
 
-  // Prompt newcomer to customize avatar on first visit (never blocks if closed)
   if (!storedProfile) {
     syncAvatarFormFromProfile(currentProfile);
     switchOptionsTab('avatar');

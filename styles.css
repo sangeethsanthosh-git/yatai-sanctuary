@@ -90,6 +90,54 @@ body {
   cursor: pointer;
 }
 
+.pixel-canvas.is-3d {
+  touch-action: none;
+  cursor: grab;
+}
+
+.pixel-canvas.is-3d:active {
+  cursor: grabbing;
+}
+
+/* Compact touch D-pad shown on touch/coarse-pointer devices */
+.touch-dpad {
+  display: none;
+  pointer-events: auto;
+  width: 108px;
+  height: 108px;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 3px;
+  margin-bottom: 0.35rem;
+}
+
+@media (pointer: coarse) {
+  .touch-dpad {
+    display: grid;
+  }
+}
+
+.dpad-btn {
+  background: var(--hud-bg);
+  color: var(--hud-ink);
+  border: 1px solid var(--hud-border);
+  border-radius: 5px;
+  font-size: 0.78rem;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.dpad-btn:active {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.dpad-up { grid-column: 2; grid-row: 1; }
+.dpad-left { grid-column: 1; grid-row: 2; }
+.dpad-right { grid-column: 3; grid-row: 2; }
+.dpad-down { grid-column: 2; grid-row: 3; }
+
 /* Projected Nametags & Chat Speech Bubbles over Canvas */
 .world-overlays {
   position: absolute;
