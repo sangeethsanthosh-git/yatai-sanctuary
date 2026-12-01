@@ -322,6 +322,15 @@
     sitBtn.textContent = sitting ? 'Sitting' : 'Standing';
   }
 
+  function syncEmoteUI() {
+    const activeEmote = renderer.player.emote;
+    for (const btn of emoteButtons) {
+      const match = btn.getAttribute('data-emote-btn') === activeEmote;
+      btn.classList.toggle('is-active', match);
+      btn.setAttribute('aria-pressed', String(match));
+    }
+  }
+
   function updateReadout() {
     badgeText.textContent = SEASON_META[activeSeason][activeTimeOfDay];
   }
@@ -582,6 +591,7 @@
     }
     syncWorldOverlays();
     syncSitUI();
+    syncEmoteUI();
     presence.sendMove(renderer.getPlayerPose());
 
     rafId = window.requestAnimationFrame(tick);
@@ -680,6 +690,7 @@
     btn.addEventListener('click', () => {
       const emote = btn.getAttribute('data-emote-btn');
       renderer.triggerPlayerEmote(emote);
+      syncEmoteUI();
       presence.sendEmote(emote);
       if (emote === 'tea') {
         audio.playPour();

@@ -1082,10 +1082,17 @@
       }
     }
 
-    _buildAvatarGrid(prof, pose, walking, walkPhase, sitting, pal) {
+    _buildAvatarGrid(prof, pose, walking, walkPhase, sitting, pal, opts = {}) {
       const GW = 21;
       const GH = 27;
       const grid = new Array(GW * GH).fill(null);
+      const emote = opts.emote || null;
+      const hasCup = Boolean(opts.hasCup || emote === 'tea');
+      const t = Number.isFinite(opts.t) ? opts.t : 0;
+      const isWave = emote === 'wave';
+      const isCalm = emote === 'calm';
+      const waveOsc = isWave ? Math.round(Math.sin(t * 9)) : 0;
+      const sipOff = emote === 'tea' && Math.sin(t * 3.5) > 0.35 ? -1 : 0;
 
       const px = (x, y, rgb) => {
         const ix = Math.round(x);
@@ -1166,9 +1173,13 @@
 
       // 2. Torso, Outfit Silhouette & Arms
       const topY = 13 + yShift;
+      const cupCol = [244, 236, 218];
+      const teaCol = [164, 98, 56];
+      const steamCol = [240, 248, 255];
+
       if (pose === 'side') {
         // Far arm peeking slightly behind torso when swinging forward/back
-        if (Math.abs(stepArm) > 0) {
+        if (Math.abs(stepArm) > 0 && !isWave && !hasCup) {
           rect(10 - stepArm, topY + 2, 2, 4, jacketShade);
         }
         // Profile torso
@@ -1179,10 +1190,26 @@
           rect(8, topY + 5, 5, 2, jacket);
         }
         rect(9, topY, 3, 1, collarCol);
-        // Near swinging arm
-        const armX = 9 + stepArm;
-        rect(armX, topY + 2, 2, 4, jacketHi);
-        rect(armX, topY + 6, 2, 1, skin);
+        if (isWave) {
+          // Raised waving arm
+          rect(11, topY - 1, 2, 3, jacketHi);
+          rect(12 + waveOsc, topY - 3, 2, 2, skin);
+        } else if (hasCup) {
+          // Extended arm holding steaming tea cup
+          rect(11, topY + 3 + sipOff, 2, 2, jacketHi);
+          rect(13, topY + 2 + sipOff, 3, 2, cupCol);
+          px(14, topY + 2 + sipOff, teaCol);
+          const steamH = Math.round((t * 4) % 3);
+          px(14 + (steamH & 1), topY + sipOff - steamH, steamCol);
+        } else if (isCalm) {
+          rect(10, topY + 2, 2, 3, jacketHi);
+          rect(11, topY + 4, 2, 1, skin);
+        } else {
+          // Near swinging arm
+          const armX = 9 + stepArm;
+          rect(armX, topY + 2, 2, 4, jacketHi);
+          rect(armX, topY + 6, 2, 1, skin);
+        }
       } else {
         // Collar / neck
         rect(9, topY, 3, 1, skinShade);
@@ -1220,17 +1247,38 @@
           rect(11, topY + 1, 2, 5, jacketShade);
         }
 
-        // Left & Right Arms (separated by 1px shaded seam so body isn't a brick)
-        const offL = stepArm;
-        const offR = -stepArm;
-        rect(5, topY + 1 + offL, 2, 4, jacket);
-        px(6, topY + 2 + offL, jacketShade);
-        px(6, topY + 3 + offL, jacketShade);
-        rect(5, topY + 5 + offL, 2, 1, skin);
+        // Left arm
+        const offL = isCalm ? 0 : stepArm;
+        if (isCalm) {
+          rect(5, topY + 1, 2, 3, jacket);
+          rect(6, topY + 4, 2, 1, skin);
+        } else {
+          rect(5, topY + 1 + offL, 2, 4, jacket);
+          px(6, topY + 2 + offL, jacketShade);
+          px(6, topY + 3 + offL, jacketShade);
+          rect(5, topY + 5 + offL, 2, 1, skin);
+        }
 
-        rect(14, topY + 1 + offR, 2, 4, jacketShade);
-        px(15, topY + 2 + offR, jacket);
-        rect(14, topY + 5 + offR, 2, 1, skin);
+        // Right arm (shows Wave, Tea Cup, Calm, or walk swing)
+        const offR = isCalm ? 0 : -stepArm;
+        if (isWave) {
+          rect(14, topY - 2, 2, 3, jacketShade);
+          px(15, topY - 1, jacketHi);
+          rect(15 + waveOsc, topY - 4, 2, 2, skin);
+        } else if (hasCup) {
+          rect(14, topY + 1 + sipOff, 2, 3, jacketShade);
+          rect(15, topY + 2 + sipOff, 3, 2, cupCol);
+          px(16, topY + 2 + sipOff, teaCol);
+          const steamH = Math.round((t * 4) % 3);
+          px(16 + (steamH & 1), topY + sipOff - steamH, steamCol);
+        } else if (isCalm) {
+          rect(14, topY + 1, 2, 3, jacketShade);
+          rect(13, topY + 4, 2, 1, skin);
+        } else {
+          rect(14, topY + 1 + offR, 2, 4, jacketShade);
+          px(15, topY + 2 + offR, jacket);
+          rect(14, topY + 5 + offR, 2, 1, skin);
+        }
       }
 
       // 3. Rounded Head, Hair & Pose-Accurate Face (NEVER eyes on back!)
@@ -1245,9 +1293,9 @@
         px(10, headY + 2, skin); // subtle bangs part
         px(7, headY + 3, hair);
         px(13, headY + 3, hair);
-        // Eyes (only 2 crisp eyes on front!)
-        rect(9, headY + 4, 1, 2, eyeCol);
-        rect(11, headY + 4, 1, 2, eyeCol);
+        // Eyes (calm closes peacefully to 1px, normal is 2px)
+        rect(9, isCalm ? headY + 5 : headY + 4, 1, isCalm ? 1 : 2, eyeCol);
+        rect(11, isCalm ? headY + 5 : headY + 4, 1, isCalm ? 1 : 2, eyeCol);
         px(8, headY + 6, blush);
         px(12, headY + 6, blush);
         if (gender === 'feminine') {
@@ -1263,8 +1311,8 @@
         rect(7, headY + 3, 2, 4, hair);
         px(8, headY + 7, hair);
         px(11, headY + 2, skin);
-        rect(9, headY + 4, 1, 2, eyeCol);
-        rect(12, headY + 4, 1, 2, eyeCol);
+        rect(9, isCalm ? headY + 5 : headY + 4, 1, isCalm ? 1 : 2, eyeCol);
+        rect(12, isCalm ? headY + 5 : headY + 4, 1, isCalm ? 1 : 2, eyeCol);
         px(8, headY + 6, blush);
         px(13, headY + 6, blush);
         if (gender === 'feminine') {
@@ -1279,7 +1327,7 @@
         rect(7, headY + 3, 3, 4, hair);
         rect(8, headY + 7, 2, 1, hairShade);
         px(14, headY + 5, skin); // gentle nose tip
-        rect(12, headY + 4, 1, 2, eyeCol); // 1 side eye
+        rect(12, isCalm ? headY + 5 : headY + 4, 1, isCalm ? 1 : 2, eyeCol); // 1 side eye
         px(11, headY + 6, blush);
         if (gender === 'feminine') {
           rect(6, headY + 3, 2, 9, hair);
@@ -1363,12 +1411,26 @@
         }
       }
 
+      // 5. Soft golden-mint Calm aura sparkles around character
+      if (isCalm) {
+        const sparkGold = [255, 224, 118];
+        const sparkMint = [178, 245, 210];
+        const floatY = Math.round(Math.sin(t * 3.5));
+        px(3, headY + 3 + floatY, sparkGold);
+        px(17, headY + 2 - floatY, sparkMint);
+        px(4, topY + 2 - floatY, sparkMint);
+        px(16, topY + 3 + floatY, sparkGold);
+        if (Math.sin(t * 5) > 0) {
+          px(10, Math.max(0, headY - 4), sparkGold);
+        }
+      }
+
       return { GW, GH, grid };
     }
 
-    _drawPlayerAvatarBillboard(wx, wy, wz, prof, facingYaw, walking, walkPhase, sitting, pal, camRot, horizonY) {
+    _drawPlayerAvatarBillboard(wx, wy, wz, prof, facingYaw, walking, walkPhase, sitting, pal, camRot, horizonY, opts = {}) {
       const { pose, flipX } = this._computeRelativeView(wx, wz, facingYaw);
-      const { GW, GH, grid } = this._buildAvatarGrid(prof, pose, walking, walkPhase, sitting, pal);
+      const { GW, GH, grid } = this._buildAvatarGrid(prof, pose, walking, walkPhase, sitting, pal, opts);
       // 21x27 square pixels -> worldW = 1.08, worldH = 1.39 matches 21/27 aspect ratio
       this._drawGridSprite(wx, wy, wz, 1.08, 1.39, GW, GH, grid, flipX, camRot, horizonY);
     }
@@ -1498,19 +1560,21 @@
 
       // 7. Your Own Full-Body Customized Avatar (shown in 3D Full-Body mode!)
       if (this.perspective === 'third') {
-        const walking = this.inputMove.fwd !== 0 || this.inputMove.strafe !== 0;
+        const walking = this.inputMove.fwd !== 0 || this.inputMove.strafe !== 0 || Boolean(this.walkTarget);
+        const me = this.twoD.player;
         this._drawPlayerAvatarBillboard(
           this.avatar.x,
           this.avatar.y + (this.avatar.sitting ? 0.34 : 0),
           this.avatar.z,
-          this.twoD.player.profile,
+          me.profile,
           this.avatar.bodyYaw,
           walking,
           this.avatar.bobPhase,
           this.avatar.sitting,
           pal,
           camRot,
-          horizonY
+          horizonY,
+          { emote: me.emote, hasCup: me.hasCup, t }
         );
       }
 
@@ -1520,7 +1584,18 @@
         const wz = (peer.y - 198) * 0.25 + 1.2;
         const wy = peer.sitting ? 0.34 : 0;
         const peerYaw = Number.isFinite(peer.yaw) ? peer.yaw : (peer.dir === -1 ? Math.PI * 0.5 : -Math.PI * 0.5);
-        this._drawPlayerAvatarBillboard(wx, wy, wz, peer.profile || {}, peerYaw, peer.walking, peer.walkPhase, peer.sitting, pal, camRot, horizonY);
+        this._drawPlayerAvatarBillboard(
+          wx, wy, wz,
+          peer.profile || {},
+          peerYaw,
+          peer.walking,
+          peer.walkPhase,
+          peer.sitting,
+          pal,
+          camRot,
+          horizonY,
+          { emote: peer.emote, hasCup: peer.emote === 'tea', t }
+        );
       }
     }
 

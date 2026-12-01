@@ -2095,12 +2095,21 @@
       }
 
       const armSwing = walking ? -stride : 0;
-      this.line(cx - 4, topY + 2, cx - 4 + armSwing, topY + 7, jacket);
-      if (options.hasCup) {
-        this.line(cx + 4, topY + 2, cx + 5, topY + 5, jacket);
-        this.rect(cx + 5, topY + 3, 2, 3, [242, 232, 212]);
+      const isWave = person.emote === 'wave';
+      const isCalm = person.emote === 'calm';
+      const waveOsc = isWave ? Math.round(Math.sin(t * 10) * 1.5) : 0;
+      const sipOff = person.emote === 'tea' && Math.sin(t * 3.5) > 0.35 ? -1 : 0;
+
+      this.line(cx - 4, topY + 2, cx - 4 + (isCalm ? 1 : armSwing), topY + (isCalm ? 6 : 7), jacket);
+      if (isWave) {
+        this.line(cx + 4, topY + 2, cx + 5 + waveOsc, topY - 4, jacket);
+        this.px(cx + 5 + waveOsc, topY - 5, skin);
+      } else if (options.hasCup) {
+        this.line(cx + 4, topY + 2 + sipOff, cx + 5, topY + 5 + sipOff, jacket);
+        this.rect(cx + 5, topY + 3 + sipOff, 2, 3, [242, 232, 212]);
+        this.pxAlpha(cx + 6, topY + 1 + sipOff - Math.round((t * 3) % 3), [245, 250, 255], 0.65);
       } else {
-        this.line(cx + 4, topY + 2, cx + 4 - armSwing, topY + 7, jacket);
+        this.line(cx + 4, topY + 2, cx + 4 - (isCalm ? 1 : armSwing), topY + (isCalm ? 6 : 7), jacket);
       }
 
       const headY = topY - 7;
@@ -2192,6 +2201,13 @@
 
       if (options.lanternOn && cx > 190 && cx < 295) {
         this.pxAlpha(cx + 1, topY + 2, [255, 196, 102], 0.32);
+      }
+
+      if (isCalm) {
+        const bobS = Math.round(Math.sin(t * 3.5));
+        this.pxAlpha(cx - 6, headY + 2 + bobS, [255, 224, 128], 0.85);
+        this.pxAlpha(cx + 6, headY + 1 - bobS, [178, 245, 210], 0.85);
+        this.pxAlpha(cx + 5, topY + 4 + bobS, [255, 224, 128], 0.7);
       }
 
       if (person.emote && !person.chat) {
