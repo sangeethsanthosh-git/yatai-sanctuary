@@ -36,7 +36,7 @@
         hairColor: '#241c1a',
         hat: 'auto'
       };
-      this.selfPose = { x: 194, y: 202, dir: 1, walking: false, sitting: true };
+      this.selfPose = { x: 194, y: 202, dir: 1, yaw: Math.PI - 0.35, walking: false, sitting: true };
       this.selfEmote = null;
       this.selfEmoteAt = 0;
       this.selfChat = null;
@@ -241,6 +241,7 @@
               x: this.selfPose.x,
               y: this.selfPose.y,
               dir: this.selfPose.dir,
+              yaw: this.selfPose.yaw,
               walking: this.selfPose.walking,
               sitting: this.selfPose.sitting,
               profile: this.selfProfile,
@@ -265,6 +266,7 @@
             x: peer.x,
             y: peer.y,
             dir: peer.dir,
+            yaw: peer.yaw,
             walking: peer.walking,
             sitting: peer.sitting,
             profile: peer.profile,
@@ -298,6 +300,7 @@
           x: msg.x,
           y: msg.y,
           dir: msg.dir,
+          yaw: Number.isFinite(msg.yaw) ? msg.yaw : (msg.dir === -1 ? Math.PI * 0.5 : -Math.PI * 0.5),
           walking: msg.walking,
           sitting: msg.sitting,
           profile: msg.profile,
@@ -340,7 +343,9 @@
     sendMove(pose) {
       const now = Date.now();
       const moving = Boolean(pose.walking);
-      const stateChanged = moving !== this.lastWasMoving || pose.sitting !== this.selfPose.sitting;
+      const yawVal = Number.isFinite(pose.yaw) ? Number(pose.yaw.toFixed(2)) : (this.selfPose.yaw || 0);
+      const yawChanged = Math.abs(yawVal - (this.selfPose.yaw || 0)) > 0.08;
+      const stateChanged = moving !== this.lastWasMoving || pose.sitting !== this.selfPose.sitting || yawChanged;
       if (!stateChanged && !moving) return;
       if (!stateChanged && now - this.lastMoveSent < 60) return;
 
@@ -350,6 +355,7 @@
         x: Number(pose.x.toFixed(1)),
         y: Number(pose.y.toFixed(1)),
         dir: pose.dir === -1 ? -1 : 1,
+        yaw: yawVal,
         walking: moving,
         sitting: Boolean(pose.sitting)
       };
@@ -363,6 +369,7 @@
           x: this.selfPose.x,
           y: this.selfPose.y,
           dir: this.selfPose.dir,
+          yaw: this.selfPose.yaw,
           walking: this.selfPose.walking,
           sitting: this.selfPose.sitting,
           profile: this.selfProfile

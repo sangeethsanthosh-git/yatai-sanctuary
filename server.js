@@ -81,6 +81,7 @@ function makeEphemeralPlayer(tabId) {
     x: Number(x.toFixed(1)),
     y: Number(y.toFixed(1)),
     dir: startLeft ? 1 : -1,
+    yaw: startLeft ? -Math.PI * 0.5 : Math.PI * 0.5,
     walking: false,
     sitting: false,
     profile: sanitizeProfile(null, null),
@@ -183,6 +184,7 @@ function broadcastPresence() {
       x: state.x,
       y: state.y,
       dir: state.dir,
+      yaw: state.yaw,
       walking: state.walking,
       sitting: state.sitting,
       profile: state.profile,
@@ -359,6 +361,8 @@ server.on('upgrade', (req, socket) => {
         if (Number.isFinite(nx)) player.x = Math.max(18, Math.min(422, Number(nx.toFixed(1))));
         if (Number.isFinite(ny)) player.y = Math.max(196, Math.min(234, Number(ny.toFixed(1))));
         player.dir = data.dir === -1 ? -1 : 1;
+        const nyaw = Number(data.yaw);
+        if (Number.isFinite(nyaw)) player.yaw = Number(nyaw.toFixed(2));
         player.walking = Boolean(data.walking);
         player.sitting = Boolean(data.sitting);
         broadcastPresence();

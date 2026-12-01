@@ -402,6 +402,50 @@
     };
   }
 
+  const PIXEL_FONT_2D = {
+    A: ['010', '101', '111', '101', '101'],
+    B: ['110', '101', '110', '101', '110'],
+    C: ['111', '100', '100', '100', '111'],
+    D: ['110', '101', '101', '101', '110'],
+    E: ['111', '100', '110', '100', '111'],
+    F: ['111', '100', '110', '100', '100'],
+    G: ['111', '100', '101', '101', '111'],
+    H: ['101', '101', '111', '101', '101'],
+    I: ['111', '010', '010', '010', '111'],
+    K: ['101', '101', '110', '101', '101'],
+    L: ['100', '100', '100', '100', '111'],
+    M: ['10001', '11011', '10101', '10001', '10001'],
+    N: ['1001', '1101', '1011', '1001', '1001'],
+    O: ['111', '101', '101', '101', '111'],
+    P: ['111', '101', '111', '100', '100'],
+    R: ['110', '101', '110', '101', '101'],
+    S: ['111', '100', '111', '001', '111'],
+    T: ['111', '010', '010', '010', '010'],
+    U: ['101', '101', '101', '101', '111'],
+    Y: ['101', '101', '010', '010', '010'],
+    '&': ['010', '101', '010', '101', '011'],
+    ' ': ['00', '00', '00', '00', '00']
+  };
+
+  function draw2DPixelText(setPx, text, centerX, startY, rgb) {
+    let totalW = 0;
+    for (let i = 0; i < text.length; i++) {
+      const g = PIXEL_FONT_2D[text[i]] || PIXEL_FONT_2D[' '];
+      totalW += g[0].length + (i < text.length - 1 ? 1 : 0);
+    }
+    let cursorX = Math.round(centerX - totalW * 0.5);
+    for (let i = 0; i < text.length; i++) {
+      const g = PIXEL_FONT_2D[text[i]] || PIXEL_FONT_2D[' '];
+      const gw = g[0].length;
+      for (let r = 0; r < g.length; r++) {
+        for (let c = 0; c < gw; c++) {
+          if (g[r][c] === '1') setPx(cursorX + c, startY + r, rgb);
+        }
+      }
+      cursorX += gw + 1;
+    }
+  }
+
   const BANNER_ART = [
     '................',
     '................',
@@ -665,6 +709,7 @@
         x: 240 + OX,
         y: 202,
         dir: 1,
+        yaw: Math.PI - 0.3,
         walking: false,
         sitting: true,
         walkPhase: 0,
@@ -794,6 +839,7 @@
         x: this.player.x,
         y: this.player.y,
         dir: this.player.dir,
+        yaw: Number.isFinite(this.player.yaw) ? Number(this.player.yaw.toFixed(2)) : 0,
         walking: this.player.walking,
         sitting: this.player.sitting
       };
@@ -823,6 +869,8 @@
             existing.targetX = Number.isFinite(p.x) ? p.x : existing.targetX;
             existing.targetY = Number.isFinite(p.y) ? p.y : existing.targetY;
             existing.dir = p.dir === -1 ? -1 : 1;
+            if (Number.isFinite(p.yaw)) existing.targetYaw = p.yaw;
+            else existing.targetYaw = existing.dir >= 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
             existing.walking = Boolean(p.walking);
             existing.sitting = Boolean(p.sitting);
             existing.profile = p.profile || existing.profile;
@@ -838,6 +886,8 @@
               targetX: sx,
               targetY: sy,
               dir: p.dir === -1 ? -1 : 1,
+              yaw: Number.isFinite(p.yaw) ? p.yaw : (p.dir === -1 ? Math.PI * 0.5 : -Math.PI * 0.5),
+              targetYaw: Number.isFinite(p.yaw) ? p.yaw : (p.dir === -1 ? Math.PI * 0.5 : -Math.PI * 0.5),
               walking: Boolean(p.walking),
               sitting: Boolean(p.sitting),
               walkPhase: 0,
@@ -942,24 +992,7 @@
     }
 
     getSignOverlays() {
-      const { scale, offX, offY } = this._getViewportTransform();
-      const s = Math.max(0.65, Math.min(1.2, scale / 3.2));
-      const project = (id, vx, vy, kind, text, sub) => ({
-        id,
-        kind,
-        text,
-        sub,
-        sx: offX + vx * scale,
-        sy: offY + vy * scale,
-        scale: s
-      });
-
-      return [
-        project('sign-roof', 290 + OX, 121, 'roof', 'YATAI TEA & RAMEN', 'OPEN'),
-        project('sign-banner', 353 + OX, 150, 'banner', 'YATAI', 'FOOD & TEA'),
-        project('sign-poster-l', 283 + OX, 178, 'poster', 'TEA &', 'DRINKS'),
-        project('sign-poster-r', 302 + OX, 178, 'poster', 'HOT', 'FOOD')
-      ];
+      return [];
     }
 
     triggerInteraction(kind, atX, atY) {
@@ -1174,6 +1207,7 @@
         p.x = Math.max(22, Math.min(418, p.x + (vx / mag) * speed * dt));
         p.y = Math.max(198, Math.min(232, p.y + (vy / mag) * (speed * 0.6) * dt));
         if (Math.abs(vx) > 0.05) p.dir = vx >= 0 ? 1 : -1;
+        p.yaw = Math.atan2(-vx, -vy);
         p.walking = true;
         p.walkPhase += dt * 9.5;
       } else {
@@ -1192,6 +1226,11 @@
           peer.walkPhase += dt * 9.5;
         } else if (peer.walking) {
           peer.walkPhase += dt * 9.5;
+        }
+        if (Number.isFinite(peer.targetYaw)) {
+          const curY = Number.isFinite(peer.yaw) ? peer.yaw : peer.targetYaw;
+          const diffY = Math.atan2(Math.sin(peer.targetYaw - curY), Math.cos(peer.targetYaw - curY));
+          peer.yaw = curY + diffY * Math.min(1, dt * 12);
         }
       }
 
@@ -1817,8 +1856,8 @@
         this.line(px, 166, px, 192, pal.redShade);
       }
 
-      this._drawPoster(277 + OX, 171, POSTER_LEFT, this._gradeProp([242, 237, 224], pal), this._gradeProp([38, 32, 28], pal), pal);
-      this._drawPoster(296 + OX, 171, POSTER_RIGHT, this._gradeProp([236, 230, 214], pal), this._gradeProp([38, 32, 28], pal), pal);
+      this._drawPoster(271 + OX, 170, ['HOT', 'TEA'], this._gradeProp([242, 237, 224], pal), this._gradeProp([38, 30, 26], pal), this._gradeProp([164, 48, 36], pal), pal);
+      this._drawPoster(294 + OX, 170, ['HOT', 'FOOD'], this._gradeProp([236, 230, 214], pal), this._gradeProp([38, 30, 26], pal), this._gradeProp([164, 48, 36], pal), pal);
 
       this.rect(248 + OX, 127, 4, 70, post);
       this.line(249 + OX, 128, 249 + OX, 196, postHi);
@@ -1855,6 +1894,14 @@
       }
       this.hline(239 + OX, 340 + OX, 113, pal.woodDark);
       this.hline(240 + OX, 339 + OX, 114, pal.woodHi);
+
+      // Pixel Roof Signboard centered on eaves
+      this.rect(263 + OX, 120, 54, 9, this._gradeProp([46, 29, 19], pal));
+      this.hline(263 + OX, 316 + OX, 120, this._gradeProp([224, 168, 84], pal));
+      this.hline(263 + OX, 316 + OX, 128, this._gradeProp([224, 168, 84], pal));
+      this.px(263 + OX, 124, this._gradeProp([224, 168, 84], pal));
+      this.px(316 + OX, 124, this._gradeProp([224, 168, 84], pal));
+      draw2DPixelText((x, y, c) => this.px(x, y, c), 'YATAI TEA', 290 + OX, 122, this._gradeProp([255, 244, 214], pal));
 
       if (pal.snowCover > 0.1) {
         const snowTop = this._gradeProp([248, 252, 255], pal);
@@ -1906,25 +1953,43 @@
       }
     }
 
-    _drawPoster(x0, y0, art, bgRgb, inkRgb, pal) {
-      const h = art.length;
-      const w = art[0].length;
+    _drawPoster(x0, y0, lines, bgRgb, inkRgb, accentRgb, pal) {
+      const w = 19;
+      const h = 19;
       this.rect(x0, y0, w, h, bgRgb);
       this.line(x0 + w, y0 + 1, x0 + w, y0 + h, this._gradeProp([110, 34, 26], pal));
-      this.rect(x0 + 2, y0 + h - 4, 2, 2, this._gradeProp([194, 58, 42], pal));
+      draw2DPixelText((x, y, c) => this.px(x, y, c), lines[0], x0 + 9, y0 + 3, accentRgb);
+      draw2DPixelText((x, y, c) => this.px(x, y, c), lines[1], x0 + 9, y0 + 10, inkRgb);
+      this.rect(x0 + w - 4, y0 + h - 3, 2, 2, this._gradeProp([194, 58, 42], pal));
     }
 
     _drawBannerAndPots(pal, t, windPhase) {
       const poleX = 342 + OX;
       this.rect(poleX, 123, 2, 81, pal.woodMid);
       this.line(poleX + 1, 123, poleX + 1, 203, pal.woodDark);
-      this.hline(poleX, poleX + 21, 125, pal.woodMid);
-      this.hline(poleX, poleX + 21, 126, pal.woodDark);
+      this.hline(poleX, poleX + 26, 125, pal.woodMid);
+      this.hline(poleX, poleX + 26, 126, pal.woodDark);
 
       const bannerX = 344 + OX;
       const bannerY = 128;
-      const bw = 18;
-      const bh = BANNER_ART.length;
+      const bw = 23;
+      const bh = 46;
+
+      // Pre-render crisp pixel sign layout onto a 23x46 grid so letters wave naturally with the cloth
+      const inkMain = pal.bannerInk;
+      const inkRed = this._gradeProp([164, 48, 36], pal);
+      const stampRed = this._gradeProp([194, 58, 42], pal);
+      const textMask = new Array(bw * bh).fill(null);
+      const setMask = (tx, ty, col) => {
+        if (tx >= 1 && tx < bw - 1 && ty >= 1 && ty < bh - 1) textMask[ty * bw + tx] = col;
+      };
+      draw2DPixelText(setMask, 'YATAI', 11, 5, inkMain);
+      draw2DPixelText(setMask, 'FOOD', 11, 14, inkRed);
+      draw2DPixelText(setMask, '&', 11, 22, inkMain);
+      draw2DPixelText(setMask, 'TEA', 11, 30, inkRed);
+      for (let sy = 38; sy <= 41; sy++) {
+        for (let sx = 9; sx <= 12; sx++) setMask(sx, sy, stampRed);
+      }
 
       for (let ry = 0; ry < bh; ry++) {
         const anchor = Math.min(1, ry / 14);
@@ -1941,6 +2006,8 @@
           const isEdge = rx === 0 || rx === bw - 1 || ry === bh - 1;
           const fold = Math.cos(windPhase * 1.35 - ry * 0.16);
           let rgb = fold < -0.25 && rx > 1 && rx < bw - 1 ? pal.bannerShade : pal.bannerBg;
+          const textCol = textMask[ry * bw + rx];
+          if (textCol && !isEdge) rgb = textCol;
           if (isEdge) rgb = pal.bannerShade;
           this.px(gx, gy, rgb);
         }
@@ -2037,17 +2104,42 @@
       }
 
       const headY = topY - 7;
-      this.rect(cx - 2, headY, 5, 6, skin);
-      this.rect(cx - 3, headY - 1, 7, 3, hair);
-      this.rect(dir > 0 ? cx - 3 : cx + 2, headY + 1, 2, 4, hair);
-      if (gender === 'feminine') {
-        this.rect(cx - 3, headY + 2, 1, 6, hair);
-        this.rect(cx + 3, headY + 2, 1, 6, hair);
-      } else if (gender === 'neutral') {
-        this.rect(cx - 3, headY + 2, 1, 4, hair);
-        this.rect(cx + 3, headY + 2, 1, 4, hair);
+      const pYaw = Number.isFinite(person.yaw) ? person.yaw : (dir > 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
+      const cosYaw = Math.cos(pYaw);
+      const view2D = (!sitting && cosYaw > 0.65) ? 'back' : ((!sitting && cosYaw < -0.65) ? 'front' : 'side');
+
+      if (view2D === 'back') {
+        this.rect(cx - 3, headY - 1, 7, 7, hair);
+        if (gender === 'feminine') {
+          this.rect(cx - 3, headY + 5, 7, 4, hair);
+        } else if (gender === 'neutral') {
+          this.rect(cx - 3, headY + 5, 7, 1, hair);
+        }
+      } else if (view2D === 'front') {
+        this.rect(cx - 2, headY, 5, 6, skin);
+        this.rect(cx - 3, headY - 1, 7, 3, hair);
+        if (gender === 'feminine') {
+          this.rect(cx - 3, headY + 2, 1, 6, hair);
+          this.rect(cx + 3, headY + 2, 1, 6, hair);
+        } else if (gender === 'neutral') {
+          this.rect(cx - 3, headY + 2, 1, 4, hair);
+          this.rect(cx + 3, headY + 2, 1, 4, hair);
+        }
+        this.px(cx - 1, headY + 3, [30, 26, 24]);
+        this.px(cx + 1, headY + 3, [30, 26, 24]);
+      } else {
+        this.rect(cx - 2, headY, 5, 6, skin);
+        this.rect(cx - 3, headY - 1, 7, 3, hair);
+        this.rect(dir > 0 ? cx - 3 : cx + 2, headY + 1, 2, 4, hair);
+        if (gender === 'feminine') {
+          this.rect(cx - 3, headY + 2, 1, 6, hair);
+          this.rect(cx + 3, headY + 2, 1, 6, hair);
+        } else if (gender === 'neutral') {
+          this.rect(cx - 3, headY + 2, 1, 4, hair);
+          this.rect(cx + 3, headY + 2, 1, 4, hair);
+        }
+        this.px(dir > 0 ? cx + 1 : cx - 1, headY + 3, [30, 26, 24]);
       }
-      this.px(dir > 0 ? cx + 1 : cx - 1, headY + 3, [30, 26, 24]);
 
       // Hat / Accessory
       let hat = profile.hat || 'auto';

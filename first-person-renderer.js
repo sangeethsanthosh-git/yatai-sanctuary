@@ -56,6 +56,65 @@
     ];
   }
 
+  const PIXEL_FONT = {
+    A: ['010', '101', '111', '101', '101'],
+    B: ['110', '101', '110', '101', '110'],
+    C: ['111', '100', '100', '100', '111'],
+    D: ['110', '101', '101', '101', '110'],
+    E: ['111', '100', '110', '100', '111'],
+    F: ['111', '100', '110', '100', '100'],
+    G: ['111', '100', '101', '101', '111'],
+    H: ['101', '101', '111', '101', '101'],
+    I: ['111', '010', '010', '010', '111'],
+    K: ['101', '101', '110', '101', '101'],
+    L: ['100', '100', '100', '100', '111'],
+    M: ['10001', '11011', '10101', '10001', '10001'],
+    N: ['1001', '1101', '1011', '1001', '1001'],
+    O: ['111', '101', '101', '101', '111'],
+    P: ['111', '101', '111', '100', '100'],
+    R: ['110', '101', '110', '101', '101'],
+    S: ['111', '100', '111', '001', '111'],
+    T: ['111', '010', '010', '010', '010'],
+    U: ['101', '101', '101', '101', '111'],
+    Y: ['101', '101', '010', '010', '010'],
+    '&': ['010', '101', '010', '101', '011'],
+    ' ': ['00', '00', '00', '00', '00']
+  };
+
+  function drawBitmapText(setPx, text, centerX, startY, rgb) {
+    let totalW = 0;
+    for (let i = 0; i < text.length; i++) {
+      const g = PIXEL_FONT[text[i]] || PIXEL_FONT[' '];
+      totalW += g[0].length + (i < text.length - 1 ? 1 : 0);
+    }
+    let cursorX = Math.round(centerX - totalW * 0.5);
+    for (let i = 0; i < text.length; i++) {
+      const g = PIXEL_FONT[text[i]] || PIXEL_FONT[' '];
+      const gw = g[0].length;
+      for (let r = 0; r < g.length; r++) {
+        for (let c = 0; c < gw; c++) {
+          if (g[r][c] === '1') setPx(cursorX + c, startY + r, rgb);
+        }
+      }
+      cursorX += gw + 1;
+    }
+  }
+
+  function makeColorSign(w, h, bgRgb, borderRgb, drawFn) {
+    const rgb = new Array(w * h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const isEdge = x === 0 || y === 0 || x === w - 1 || y === h - 1;
+        rgb[y * w + x] = isEdge ? borderRgb : bgRgb;
+      }
+    }
+    const setPx = (px, py, col) => {
+      if (px >= 0 && px < w && py >= 0 && py < h) rgb[py * w + px] = col;
+    };
+    if (drawFn) drawFn(setPx, w, h);
+    return { w, h, rgb };
+  }
+
   function makeTextures() {
     const tex = {};
     const mk = (fn) => {
@@ -87,15 +146,42 @@
       return (y % 6 === 0) ? 0.9 : 1.06;
     });
 
-    // Clean paper & cloth textures with subtle border + red hanko seal (real text renders crisply via sign overlay)
+    tex.roofSign = makeColorSign(80, 16, [46, 29, 19], [224, 168, 84], (setPx) => {
+      drawBitmapText(setPx, 'YATAI TEA & FOOD', 40, 2, [255, 244, 214]);
+      drawBitmapText(setPx, 'OPEN', 40, 9, [246, 198, 104]);
+    });
+
+    tex.banner = makeColorSign(28, 64, [244, 237, 221], [198, 186, 162], (setPx) => {
+      drawBitmapText(setPx, 'YATAI', 14, 7, [36, 28, 24]);
+      drawBitmapText(setPx, 'FOOD', 14, 17, [164, 48, 36]);
+      drawBitmapText(setPx, '&', 14, 26, [36, 28, 24]);
+      drawBitmapText(setPx, 'TEA', 14, 35, [164, 48, 36]);
+      for (let y = 48; y <= 53; y++) {
+        for (let x = 11; x <= 16; x++) setPx(x, y, [194, 58, 42]);
+      }
+    });
+
+    tex.posterL = makeColorSign(26, 30, [244, 238, 224], [196, 184, 164], (setPx) => {
+      drawBitmapText(setPx, 'TEA', 13, 5, [38, 30, 26]);
+      drawBitmapText(setPx, '&', 13, 12, [164, 48, 36]);
+      drawBitmapText(setPx, 'DRINK', 13, 19, [38, 30, 26]);
+      for (let y = 25; y <= 27; y++) {
+        for (let x = 20; x <= 22; x++) setPx(x, y, [194, 58, 42]);
+      }
+    });
+
+    tex.posterR = makeColorSign(26, 30, [240, 234, 218], [196, 184, 164], (setPx) => {
+      drawBitmapText(setPx, 'HOT', 13, 5, [164, 48, 36]);
+      drawBitmapText(setPx, 'FOOD', 13, 12, [38, 30, 26]);
+      drawBitmapText(setPx, 'RAMEN', 13, 19, [38, 30, 26]);
+      for (let y = 25; y <= 27; y++) {
+        for (let x = 20; x <= 22; x++) setPx(x, y, [194, 58, 42]);
+      }
+    });
+
     tex.poster = mk((x, y) => {
       if (x === 0 || x === 31 || y === 0 || y === 31) return 0.86;
       return ((x + y) % 13 === 0) ? 0.97 : 1.0;
-    });
-
-    tex.banner = mk((x, y) => {
-      if (x <= 1 || x >= 30 || y <= 1 || y >= 30) return 0.9;
-      return ((x * 3 + y) % 17 === 0) ? 0.97 : 1.0;
     });
 
     tex.solid = mk(() => 1.0);
@@ -123,6 +209,8 @@
         y: 0,
         z: 3.4,
         yaw: 0,
+        bodyYaw: Math.PI - 0.3,
+        orbitYaw: 0.16,
         vy: 0,
         grounded: true,
         sitting: false,
@@ -180,8 +268,15 @@
 
     setPerspective(mode) {
       if (mode !== 'third' && mode !== 'fpv') return;
+      if (this.perspective !== mode) {
+        if (mode === 'third') {
+          this.avatar.orbitYaw = this.avatar.yaw;
+        } else {
+          this.avatar.yaw = this.avatar.bodyYaw;
+        }
+      }
       this.perspective = mode;
-      this.cam.pitch = mode === 'third' ? -0.08 : 0.03;
+      this.cam.pitch = mode === 'third' ? -0.1 : 0.03;
       this._syncCameraFromAvatar();
     }
 
@@ -196,13 +291,18 @@
         this.avatar.x = -1.35;
         this.avatar.z = 1.35;
         this.avatar.y = 0;
-        this.avatar.yaw = -0.25;
+        this.avatar.yaw = -0.22;
+        this.avatar.orbitYaw = 0.24;
+        this.avatar.bodyYaw = Math.PI - 0.32;
       } else {
         this.avatar.sitting = false;
         this.avatar.x = Math.max(-10.2, Math.min(10.2, (pose.x - 220) * 0.05));
         this.avatar.z = Math.max(-9.5, Math.min(10.2, (pose.y - 198) * 0.25 + 1.2));
         this.avatar.y = 0;
-        this.avatar.yaw = this.avatar.z > 0 ? 0 : Math.PI;
+        const baseYaw = Number.isFinite(pose.yaw) ? pose.yaw : (pose.dir >= 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
+        this.avatar.bodyYaw = baseYaw;
+        this.avatar.orbitYaw = this.avatar.z >= -0.5 ? 0.16 : Math.PI;
+        this.avatar.yaw = this.avatar.z >= -0.5 ? 0 : Math.PI;
       }
       this._syncCameraFromAvatar();
     }
@@ -211,31 +311,34 @@
       const p = this.twoD.player;
       if (this.avatar.sitting) {
         this.twoD.setPlayerSitting(true);
+        p.yaw = this.avatar.bodyYaw;
       } else {
         p.sitting = false;
         p.x = Math.max(22, Math.min(418, 220 + this.avatar.x / 0.05));
         p.y = Math.max(198, Math.min(232, 198 + (this.avatar.z - 1.2) / 0.25));
-        p.dir = Math.sin(this.avatar.yaw) <= 0 ? 1 : -1;
+        p.yaw = this.avatar.bodyYaw;
+        p.dir = Math.sin(this.avatar.bodyYaw) <= 0 ? 1 : -1;
         p.walking = this.inputMove.fwd !== 0 || this.inputMove.strafe !== 0;
         p.walkPhase = this.avatar.bobPhase;
       }
     }
 
     _syncCameraFromAvatar() {
-      this.cam.yaw = this.avatar.yaw;
       if (this.perspective === 'fpv') {
+        this.cam.yaw = this.avatar.yaw;
         const eyeH = this.avatar.sitting ? 1.08 : 1.52;
         this.cam.x = this.avatar.x;
         this.cam.z = this.avatar.z;
         this.cam.y = this.avatar.y + eyeH + this.avatar.walkBob;
       } else {
-        const dist = 3.35;
-        const sinY = Math.sin(this.avatar.yaw);
-        const cosY = Math.cos(this.avatar.yaw);
+        this.cam.yaw = this.avatar.orbitYaw;
+        const dist = 3.25;
+        const sinY = Math.sin(this.avatar.orbitYaw);
+        const cosY = Math.cos(this.avatar.orbitYaw);
         this.cam.x = Math.max(-11.2, Math.min(11.2, this.avatar.x + sinY * dist));
         this.cam.z = Math.max(-11.2, Math.min(11.8, this.avatar.z + cosY * dist));
-        const baseH = this.avatar.sitting ? 1.55 : 1.72;
-        this.cam.y = Math.max(0.75, this.avatar.y + baseH - this.cam.pitch * 1.1);
+        const baseH = this.avatar.sitting ? 1.5 : 1.66;
+        this.cam.y = Math.max(0.75, this.avatar.y + baseH - this.cam.pitch * 1.15);
       }
     }
 
@@ -251,7 +354,12 @@
     }
 
     lookBy(dYaw, dPitch) {
-      this.avatar.yaw += dYaw;
+      if (this.perspective === 'third') {
+        this.avatar.orbitYaw += dYaw;
+      } else {
+        this.avatar.yaw += dYaw;
+        this.avatar.bodyYaw = this.avatar.yaw;
+      }
       this.cam.pitch = Math.max(-0.48, Math.min(0.45, this.cam.pitch + dPitch));
       this._syncCameraFromAvatar();
     }
@@ -275,7 +383,8 @@
         this.avatar.x = -1.35;
         this.avatar.z = 1.35;
         this.avatar.y = 0;
-        this.avatar.yaw = -0.25;
+        this.avatar.yaw = -0.22;
+        this.avatar.bodyYaw = Math.PI - 0.32;
         this.avatar.vy = 0;
         this.avatar.grounded = true;
       } else {
@@ -338,12 +447,18 @@
       if (dt <= 0) return;
 
       if (this.inputTurn !== 0) {
-        this.avatar.yaw += this.inputTurn * 2.1 * dt;
+        if (this.perspective === 'third') {
+          this.avatar.orbitYaw += this.inputTurn * 2.1 * dt;
+        } else {
+          this.avatar.yaw += this.inputTurn * 2.1 * dt;
+          this.avatar.bodyYaw = this.avatar.yaw;
+        }
       }
 
       const moveSpeed = 3.6;
-      const sinY = Math.sin(this.avatar.yaw);
-      const cosY = Math.cos(this.avatar.yaw);
+      const moveYaw = this.perspective === 'third' ? this.avatar.orbitYaw : this.avatar.yaw;
+      const sinY = Math.sin(moveYaw);
+      const cosY = Math.cos(moveYaw);
 
       if ((this.inputMove.fwd !== 0 || this.inputMove.strafe !== 0) && !this.avatar.sitting) {
         const f = this.inputMove.fwd;
@@ -352,8 +467,18 @@
         const nf = f / mag;
         const ns = s / mag;
 
-        const dx = (-sinY * nf + cosY * ns) * moveSpeed * dt;
-        const dz = (-cosY * nf - sinY * ns) * moveSpeed * dt;
+        const dirX = -sinY * nf + cosY * ns;
+        const dirZ = -cosY * nf - sinY * ns;
+        const dx = dirX * moveSpeed * dt;
+        const dz = dirZ * moveSpeed * dt;
+
+        // Smoothly rotate character body to face the full 360° moving direction
+        const targetBodyYaw = Math.atan2(-dirX, -dirZ);
+        const angleDiff = Math.atan2(
+          Math.sin(targetBodyYaw - this.avatar.bodyYaw),
+          Math.cos(targetBodyYaw - this.avatar.bodyYaw)
+        );
+        this.avatar.bodyYaw += angleDiff * Math.min(1, dt * 16);
 
         let nx = Math.max(-10.2, Math.min(10.2, this.avatar.x + dx));
         let nz = Math.max(-9.8, Math.min(10.2, this.avatar.z + dz));
@@ -486,14 +611,26 @@
           this.zBuf[idx] = z;
           const u = (auz + (buz - auz) * t) * z;
           const v = (avz + (bvz - avz) * t) * z;
-          const tx = ((u * 32) | 0) & 31;
-          const ty = ((v * 32) | 0) & 31;
-          const m = tex[ty * 32 + tx];
-
           const fog = Math.min(0.45, Math.max(0, (z - 12) / 22));
-          let r = baseRgb[0] * m;
-          let g = baseRgb[1] * m;
-          let b = baseRgb[2] * m;
+          let r;
+          let g;
+          let b;
+
+          if (tex.rgb) {
+            const tx = Math.max(0, Math.min(tex.w - 1, (u * tex.w) | 0));
+            const ty = Math.max(0, Math.min(tex.h - 1, (v * tex.h) | 0));
+            const col = tex.rgb[ty * tex.w + tx];
+            r = col[0];
+            g = col[1];
+            b = col[2];
+          } else {
+            const tx = ((u * 32) | 0) & 31;
+            const ty = ((v * 32) | 0) & 31;
+            const m = tex[ty * 32 + tx];
+            r = baseRgb[0] * m;
+            g = baseRgb[1] * m;
+            b = baseRgb[2] * m;
+          }
 
           if (lanternOn && z < 7.5) {
             r = Math.min(255, r + 24 * (1 - z / 7.5));
@@ -779,10 +916,14 @@
       box(-1.5, 0.16, -0.68, 1.5, 1.05, 0.7, pal.redPanel, TEXTURES.redPlank);
       box(-0.56, 0.36, 0.7, -0.08, 0.92, 0.72, [242, 237, 224], TEXTURES.poster);
       box(0.08, 0.36, 0.7, 0.56, 0.92, 0.72, [238, 232, 218], TEXTURES.poster);
+      if (this.cam.z > 0.722) {
+        this._drawQuad3D([[-0.56, 0.92, 0.722], [-0.08, 0.92, 0.722], [-0.08, 0.36, 0.722], [-0.56, 0.36, 0.722]], [255, 255, 255], TEXTURES.posterL, camRot, horizonY, lanternOn);
+        this._drawQuad3D([[0.08, 0.92, 0.722], [0.56, 0.92, 0.722], [0.56, 0.36, 0.722], [0.08, 0.36, 0.722]], [255, 255, 255], TEXTURES.posterR, camRot, horizonY, lanternOn);
+      }
 
       box(-1.68, 1.04, -0.76, 1.68, 1.15, 0.88, pal.woodHi, TEXTURES.wood);
       box(-1.5, 1.15, -0.72, 1.5, 2.22, -0.62, [34, 46, 48], TEXTURES.wood);
-      box(0.72, 1.48, -0.62, 1.25, 2.02, -0.58, pal.redPanel, TEXTURES.poster);
+      box(0.72, 1.48, -0.62, 1.25, 2.02, -0.58, pal.redPanel, TEXTURES.solid);
 
       // Countertop Glass Jar, Kettle & Spice Box
       box(-1.35, 1.15, 0.25, -1.08, 1.46, 0.52, [152, 202, 196], TEXTURES.solid);
@@ -791,6 +932,11 @@
 
       box(-1.92, 2.22, -0.95, 1.92, 2.38, 1.05, pal.woodMid, TEXTURES.roof);
       box(-1.72, 2.38, -0.78, 1.72, 2.48, 0.88, pal.woodHi, TEXTURES.roof);
+      // Pixel Roof Signboard
+      box(-1.2, 2.01, 1.02, 1.2, 2.35, 1.07, pal.woodDeep, TEXTURES.wood);
+      if (this.cam.z > 1.072) {
+        this._drawQuad3D([[-1.18, 2.33, 1.072], [1.18, 2.33, 1.072], [1.18, 2.03, 1.072], [-1.18, 2.03, 1.072]], [255, 255, 255], TEXTURES.roofSign, camRot, horizonY, lanternOn);
+      }
       if (pal.snowCover > 0.2) {
         box(-1.94, 2.4, -0.96, 1.94, 2.54, 1.06, [242, 248, 255], TEXTURES.solid);
       }
@@ -800,7 +946,12 @@
 
       box(1.98, 0, 0.72, 2.06, 2.42, 0.8, pal.woodMid, TEXTURES.wood);
       const sway = Math.sin(t * pal.windSpeed) * 0.07;
-      box(2.06, 0.65, 0.74 + sway, 2.72, 2.32, 0.78 + sway, pal.bannerBg, TEXTURES.banner);
+      box(2.06, 0.65, 0.74 + sway, 2.72, 2.32, 0.78 + sway, pal.bannerBg, TEXTURES.solid);
+      if (this.cam.z > 0.78 + sway) {
+        this._drawQuad3D([[2.06, 2.32, 0.782 + sway], [2.72, 2.32, 0.782 + sway], [2.72, 0.65, 0.782 + sway], [2.06, 0.65, 0.782 + sway]], [255, 255, 255], TEXTURES.banner, camRot, horizonY, lanternOn);
+      } else {
+        this._drawQuad3D([[2.72, 2.32, 0.738 + sway], [2.06, 2.32, 0.738 + sway], [2.06, 0.65, 0.738 + sway], [2.72, 0.65, 0.738 + sway]], [255, 255, 255], TEXTURES.banner, camRot, horizonY, lanternOn);
+      }
 
       box(-1.72, 0.36, 1.14, -0.98, 0.45, 1.54, pal.woodHi, TEXTURES.wood);
       box(-1.64, 0, 1.2, -1.52, 0.36, 1.48, pal.woodDark, TEXTURES.wood);
@@ -811,13 +962,103 @@
       }
     }
 
-    _drawPlayerAvatarBillboard(wx, wy, wz, prof, walking, walkPhase, sitting, camRot, horizonY) {
-      const jacket = hexToRgb(prof.outfitColor || '#d6604e');
-      const jacketShade = shadeRgb(jacket, 0.76);
-      const hair = hexToRgb(prof.hairColor || '#241c1a');
-      const stride = walking ? Math.sin(walkPhase || 0) * 0.1 : 0;
-      const gender = prof.gender || 'neutral';
+    _computeRelativeView(wx, wz, facingYaw) {
+      const toCamX = this.cam.x - wx;
+      const toCamZ = this.cam.z - wz;
+      const fwdX = -Math.sin(facingYaw);
+      const fwdZ = -Math.cos(facingYaw);
+      const rightX = Math.cos(facingYaw);
+      const rightZ = -Math.sin(facingYaw);
+      const frontness = toCamX * fwdX + toCamZ * fwdZ;
+      const rightness = toCamX * rightX + toCamZ * rightZ;
+      const rel = Math.atan2(rightness, frontness);
+      const sector = Math.round(rel / (Math.PI / 4));
+      if (sector === 0) return { pose: 'front', flipX: false };
+      if (sector === 1) return { pose: 'front34', flipX: false };
+      if (sector === 2) return { pose: 'side', flipX: false };
+      if (sector === 3) return { pose: 'back34', flipX: false };
+      if (sector === -1) return { pose: 'front34', flipX: true };
+      if (sector === -2) return { pose: 'side', flipX: true };
+      if (sector === -3) return { pose: 'back34', flipX: true };
+      return { pose: 'back', flipX: false };
+    }
 
+    _drawGridSprite(wx, wyBottom, wz, worldW, worldH, gw, gh, grid, flipX, camRot, horizonY) {
+      const c = this._toCam(wx, wyBottom, wz, camRot.sinY, camRot.cosY, camRot.sinP, camRot.cosP);
+      if (c.z <= NEAR_Z + 0.08) return;
+
+      const scale = FOCAL / c.z;
+      const sxCenter = W * 0.5 + c.x * scale;
+      const syBottom = horizonY - c.y * scale;
+      const pixW = Math.max(2, Math.round(worldW * scale));
+      const pixH = Math.max(3, Math.round(worldH * scale));
+      const sx0 = Math.round(sxCenter - pixW * 0.5);
+      const sy0 = Math.round(syBottom - pixH);
+
+      const xMin = Math.max(0, sx0);
+      const xMax = Math.min(W - 1, sx0 + pixW - 1);
+      const yMin = Math.max(0, sy0);
+      const yMax = Math.min(H - 1, sy0 + pixH - 1);
+      if (xMin > xMax || yMin > yMax) return;
+
+      const fog = Math.min(0.45, Math.max(0, (c.z - 12) / 22));
+      const fogCol = this._fogRgb;
+
+      for (let py = yMin; py <= yMax; py++) {
+        const gy = Math.min(gh - 1, Math.floor(((py - sy0) / pixH) * gh));
+        const rowSrc = gy * gw;
+        const rowOff = py * W;
+        for (let px = xMin; px <= xMax; px++) {
+          const idx = rowOff + px;
+          if (c.z >= this.zBuf[idx]) continue;
+          let gx = Math.min(gw - 1, Math.floor(((px - sx0) / pixW) * gw));
+          if (flipX) gx = gw - 1 - gx;
+          let rgb = grid[rowSrc + gx];
+          if (!rgb) continue;
+          if (fog > 0) rgb = lerpRgb(rgb, fogCol, fog);
+          this.zBuf[idx] = c.z;
+          this.buf32[idx] = packRgb(rgb[0], rgb[1], rgb[2]);
+        }
+      }
+    }
+
+    _buildAvatarGrid(prof, pose, walking, walkPhase, sitting, pal) {
+      const GW = 21;
+      const GH = 27;
+      const grid = new Array(GW * GH).fill(null);
+
+      const px = (x, y, rgb) => {
+        const ix = Math.round(x);
+        const iy = Math.round(y);
+        if (ix >= 0 && ix < GW && iy >= 0 && iy < GH) {
+          grid[iy * GW + ix] = rgb;
+        }
+      };
+      const rect = (x, y, w, h, rgb) => {
+        for (let yy = y; yy < y + h; yy++) {
+          for (let xx = x; xx < x + w; xx++) {
+            px(xx, yy, rgb);
+          }
+        }
+      };
+
+      const skin = [238, 192, 152];
+      const skinShade = [212, 160, 122];
+      const blush = [234, 146, 138];
+      const eyeCol = [28, 22, 22];
+      const collarCol = [242, 236, 224];
+      const hair = hexToRgb(prof.hairColor || '#241c1a');
+      const hairHi = lerpRgb(hair, [255, 250, 240], 0.18);
+      const hairShade = shadeRgb(hair, 0.72);
+      const jacket = hexToRgb(prof.outfitColor || '#d6604e');
+      const jacketHi = lerpRgb(jacket, [255, 255, 255], 0.16);
+      const jacketShade = shadeRgb(jacket, 0.74);
+      const pants = [48, 56, 72];
+      const pantsShade = [34, 40, 52];
+      const shoes = [28, 24, 26];
+      const groundShadow = pal ? pal.grassDark : [82, 130, 58];
+
+      const gender = prof.gender || 'neutral';
       let hat = prof.hat || 'auto';
       if (hat === 'auto') {
         if (this.twoD.targetSeason === 'winter') hat = 'beanie';
@@ -825,46 +1066,251 @@
         else hat = 'none';
       }
 
-      this._drawBillboardSprite(wx, wy, wz, 0.62, sitting ? 1.22 : 1.56, (u, v) => {
-        if (v < 0.32) {
-          if (hat === 'straw' && v < 0.12 && u > 0.12 && u < 0.88) return [232, 204, 132];
-          if (hat === 'beanie' && v < 0.13 && u > 0.24 && u < 0.76) {
-            return v < 0.04 && Math.abs(u - 0.5) < 0.08 ? [245, 248, 252] : lerpRgb(jacket, [240, 240, 245], 0.35);
-          }
-          if (hat === 'cap') {
-            if (v < 0.11 && u > 0.25 && u < 0.86) return lerpRgb(jacket, [255, 255, 255], 0.25);
-            if (v >= 0.08 && v < 0.13 && u >= 0.65 && u <= 0.9) return lerpRgb(jacket, [20, 24, 32], 0.2);
-          }
-          if (hat === 'ribbon' && v >= 0.04 && v <= 0.12 && u >= 0.2 && u <= 0.34) return [236, 98, 128];
-          if (u < 0.27 || u > 0.73) {
-            if (gender === 'feminine' && v > 0.12 && (u > 0.2 && u < 0.8)) return hair;
-            return null;
-          }
-          if (v < 0.11) return hair;
-          if (Math.abs(v - 0.21) < 0.025 && (Math.abs(u - 0.41) < 0.045 || Math.abs(u - 0.59) < 0.045)) {
-            return [28, 24, 24];
-          }
-          return [236, 188, 148];
+      const swing = walking ? Math.sin(walkPhase || 0) : 0;
+      const stepArm = walking ? Math.round(swing * 1.3) : 0;
+      const legStride = walking ? Math.round(swing * 2.1) : 0;
+      const bobY = walking && Math.abs(Math.cos(walkPhase || 0)) > 0.72 ? -1 : 0;
+      const yShift = sitting ? 2 : bobY;
+
+      // Ground shadow (soft pixel oval under feet when standing)
+      if (!sitting) {
+        rect(7, 26, 7, 1, groundShadow);
+      }
+
+      // 1. Legs & Shoes
+      const legBaseY = 20 + yShift;
+      if (sitting) {
+        rect(8, legBaseY, 5, 2, pants);
+        rect(8, legBaseY + 2, 2, 2, pantsShade);
+        rect(11, legBaseY + 2, 2, 2, pants);
+        rect(8, legBaseY + 4, 2, 1, shoes);
+        rect(11, legBaseY + 4, 2, 1, shoes);
+      } else if (pose === 'side') {
+        const backX = 9 - legStride;
+        const frontX = 9 + legStride;
+        rect(backX, legBaseY, 2, 4, pantsShade);
+        rect(backX, legBaseY + 4, 3, 2, shoes);
+        rect(frontX, legBaseY, 2, 4, pants);
+        rect(frontX, legBaseY + 4, 3, 2, shoes);
+      } else {
+        const leftLift = legStride > 0 ? 1 : 0;
+        const rightLift = legStride < 0 ? 1 : 0;
+        rect(8, legBaseY, 2, 4 - leftLift, pants);
+        px(9, legBaseY + 1, pantsShade);
+        rect(8, legBaseY + 4 - leftLift, 2, 2, shoes);
+
+        rect(11, legBaseY, 2, 4 - rightLift, pants);
+        px(11, legBaseY + 1, pantsShade);
+        rect(11, legBaseY + 4 - rightLift, 2, 2, shoes);
+      }
+
+      // 2. Torso, Outfit Silhouette & Arms
+      const topY = 13 + yShift;
+      if (pose === 'side') {
+        // Far arm peeking slightly behind torso when swinging forward/back
+        if (Math.abs(stepArm) > 0) {
+          rect(10 - stepArm, topY + 2, 2, 4, jacketShade);
         }
-        if (v < 0.68) {
-          const inArmL = u >= 0.12 && u < 0.26 && v >= 0.34 && v < 0.62;
-          const inArmR = u > 0.74 && u <= 0.88 && v >= 0.34 && v < 0.62;
-          if (inArmL || inArmR) {
-            return v > 0.54 ? [236, 188, 148] : jacketShade;
-          }
-          if (u >= 0.26 && u <= 0.74) {
-            if (gender === 'feminine' && v > 0.54) return jacketShade;
-            return u > 0.58 ? jacketShade : jacket;
-          }
-          return null;
+        // Profile torso
+        rect(8, topY + 1, 5, 6, jacket);
+        rect(8, topY + 6, 5, 1, jacketShade);
+        if (gender === 'feminine') {
+          rect(7, topY + 5, 7, 3, jacketShade);
+          rect(8, topY + 5, 5, 2, jacket);
         }
-        const leftLeg = Math.abs(u - (0.39 + stride)) < 0.095;
-        const rightLeg = Math.abs(u - (0.61 - stride)) < 0.095;
-        if (leftLeg || rightLeg) {
-          return v > 0.9 ? [32, 28, 30] : [46, 54, 68];
+        rect(9, topY, 3, 1, collarCol);
+        // Near swinging arm
+        const armX = 9 + stepArm;
+        rect(armX, topY + 2, 2, 4, jacketHi);
+        rect(armX, topY + 6, 2, 1, skin);
+      } else {
+        // Collar / neck
+        rect(9, topY, 3, 1, skinShade);
+        if (pose === 'front' || pose === 'front34') {
+          px(9, topY, collarCol);
+          px(11, topY, collarCol);
         }
-        return null;
-      }, camRot, horizonY);
+
+        // Core torso
+        if (gender === 'masculine') {
+          rect(7, topY + 1, 7, 6, jacket);
+          rect(7, topY + 6, 7, 1, jacketShade);
+        } else if (gender === 'feminine') {
+          rect(7, topY + 1, 7, 4, jacket);
+          rect(6, topY + 5, 9, 3, jacketShade);
+          rect(7, topY + 5, 7, 2, jacket);
+        } else {
+          rect(7, topY + 1, 7, 6, jacket);
+          rect(7, topY + 6, 7, 1, jacketShade);
+        }
+
+        // Torso subtle center/shoulder shading per pose
+        if (pose === 'front') {
+          rect(10, topY + 1, 1, 5, jacketShade);
+          rect(8, topY + 1, 5, 1, jacketHi);
+        } else if (pose === 'back') {
+          rect(8, topY + 1, 5, 2, jacketHi);
+          px(10, topY + 3, jacketShade);
+          px(10, topY + 4, jacketShade);
+        } else if (pose === 'front34') {
+          rect(11, topY + 1, 1, 5, jacketShade);
+          rect(7, topY + 1, 3, 5, jacketHi);
+        } else if (pose === 'back34') {
+          rect(7, topY + 1, 4, 2, jacketHi);
+          rect(11, topY + 1, 2, 5, jacketShade);
+        }
+
+        // Left & Right Arms (separated by 1px shaded seam so body isn't a brick)
+        const offL = stepArm;
+        const offR = -stepArm;
+        rect(5, topY + 1 + offL, 2, 4, jacket);
+        px(6, topY + 2 + offL, jacketShade);
+        px(6, topY + 3 + offL, jacketShade);
+        rect(5, topY + 5 + offL, 2, 1, skin);
+
+        rect(14, topY + 1 + offR, 2, 4, jacketShade);
+        px(15, topY + 2 + offR, jacket);
+        rect(14, topY + 5 + offR, 2, 1, skin);
+      }
+
+      // 3. Rounded Head, Hair & Pose-Accurate Face (NEVER eyes on back!)
+      const headY = 5 + yShift;
+      // Rounded 7x8 base silhouette
+      rect(8, headY, 5, 1, hairHi);
+      rect(7, headY + 1, 7, 6, skin);
+      rect(8, headY + 7, 5, 1, skinShade);
+
+      if (pose === 'front') {
+        rect(7, headY + 1, 7, 2, hair);
+        px(10, headY + 2, skin); // subtle bangs part
+        px(7, headY + 3, hair);
+        px(13, headY + 3, hair);
+        // Eyes (only 2 crisp eyes on front!)
+        rect(9, headY + 4, 1, 2, eyeCol);
+        rect(11, headY + 4, 1, 2, eyeCol);
+        px(8, headY + 6, blush);
+        px(12, headY + 6, blush);
+        if (gender === 'feminine') {
+          rect(6, headY + 3, 1, 8, hair);
+          rect(14, headY + 3, 1, 8, hair);
+        } else if (gender === 'neutral') {
+          rect(6, headY + 3, 1, 5, hair);
+          rect(14, headY + 3, 1, 5, hair);
+        }
+      } else if (pose === 'front34') {
+        // Turned 45° RIGHT on screen: left/back side has hair, eyes shifted right
+        rect(7, headY + 1, 7, 2, hair);
+        rect(7, headY + 3, 2, 4, hair);
+        px(8, headY + 7, hair);
+        px(11, headY + 2, skin);
+        rect(9, headY + 4, 1, 2, eyeCol);
+        rect(12, headY + 4, 1, 2, eyeCol);
+        px(8, headY + 6, blush);
+        px(13, headY + 6, blush);
+        if (gender === 'feminine') {
+          rect(6, headY + 3, 2, 8, hair);
+          rect(14, headY + 4, 1, 6, hair);
+        } else if (gender === 'neutral') {
+          rect(6, headY + 3, 1, 5, hair);
+        }
+      } else if (pose === 'side') {
+        // Pure RIGHT profile: back half is hair, front half is face, 1 eye, tiny nose
+        rect(7, headY + 1, 7, 2, hair);
+        rect(7, headY + 3, 3, 4, hair);
+        rect(8, headY + 7, 2, 1, hairShade);
+        px(14, headY + 5, skin); // gentle nose tip
+        rect(12, headY + 4, 1, 2, eyeCol); // 1 side eye
+        px(11, headY + 6, blush);
+        if (gender === 'feminine') {
+          rect(6, headY + 3, 2, 9, hair);
+          rect(8, headY + 7, 1, 5, hairShade);
+        } else if (gender === 'neutral') {
+          rect(6, headY + 3, 2, 5, hair);
+        }
+      } else if (pose === 'back34') {
+        // Turned 135° away RIGHT: almost all hair, tiny ear sliver on far edge, ZERO eyes!
+        rect(7, headY + 1, 7, 6, hair);
+        rect(8, headY + 7, 4, 1, hairShade);
+        rect(8, headY + 2, 4, 1, hairHi);
+        px(13, headY + 4, skinShade);
+        px(13, headY + 5, skin);
+        if (gender === 'feminine') {
+          rect(7, headY + 7, 5, 5, hair);
+        } else if (gender === 'neutral') {
+          rect(7, headY + 7, 4, 2, hairShade);
+        }
+      } else {
+        // Straight BACK view: 100% hair on back of head + tiny ears, ZERO eyes!
+        rect(7, headY + 1, 7, 6, hair);
+        rect(8, headY + 7, 5, 1, hairShade);
+        rect(8, headY + 2, 5, 1, hairHi);
+        px(6, headY + 4, skinShade);
+        px(14, headY + 4, skinShade);
+        if (gender === 'feminine') {
+          rect(7, headY + 7, 7, 5, hair);
+          rect(8, headY + 10, 5, 2, hairShade);
+        } else if (gender === 'neutral') {
+          rect(7, headY + 7, 7, 2, hairShade);
+        }
+      }
+
+      // 4. Hats & Accessories shaped cleanly for all directions
+      if (hat === 'straw') {
+        const straw = [234, 204, 130];
+        const strawHi = [246, 224, 162];
+        const strawDark = [194, 160, 92];
+        const ribbon = [196, 72, 62];
+        rect(8, headY - 2, 5, 1, strawHi);
+        rect(8, headY - 1, 5, 1, straw);
+        rect(8, headY, 5, 1, ribbon);
+        rect(5, headY + 1, 11, 1, straw);
+        px(5, headY + 1, strawDark);
+        px(15, headY + 1, strawDark);
+        rect(8, headY + 1, 5, 1, strawHi);
+      } else if (hat === 'beanie') {
+        const beanie = lerpRgb(jacket, [240, 244, 250], 0.35);
+        const beanieDark = shadeRgb(beanie, 0.78);
+        const pom = [246, 248, 252];
+        px(10, headY - 3, pom);
+        rect(9, headY - 2, 3, 1, pom);
+        rect(8, headY - 1, 5, 1, beanie);
+        rect(7, headY, 7, 1, beanie);
+        rect(7, headY + 1, 7, 1, beanieDark);
+      } else if (hat === 'cap') {
+        const capCol = lerpRgb(jacket, [255, 255, 255], 0.25);
+        const capDark = shadeRgb(capCol, 0.75);
+        rect(8, headY - 1, 5, 1, capCol);
+        rect(7, headY, 7, 2, capCol);
+        if (pose === 'front') {
+          rect(8, headY + 1, 5, 1, capDark);
+          rect(8, headY + 2, 5, 1, capDark);
+        } else if (pose === 'front34') {
+          rect(9, headY + 1, 6, 1, capDark);
+        } else if (pose === 'side') {
+          rect(10, headY + 1, 6, 1, capDark);
+        } else if (pose === 'back') {
+          rect(9, headY + 1, 3, 1, capDark);
+        }
+      } else if (hat === 'ribbon') {
+        const bow = [238, 96, 128];
+        const bowDark = [194, 58, 92];
+        if (pose === 'side') {
+          rect(7, headY, 2, 2, bow);
+          px(6, headY + 1, bowDark);
+        } else {
+          rect(12, headY, 2, 2, bow);
+          px(14, headY + 1, bowDark);
+        }
+      }
+
+      return { GW, GH, grid };
+    }
+
+    _drawPlayerAvatarBillboard(wx, wy, wz, prof, facingYaw, walking, walkPhase, sitting, pal, camRot, horizonY) {
+      const { pose, flipX } = this._computeRelativeView(wx, wz, facingYaw);
+      const { GW, GH, grid } = this._buildAvatarGrid(prof, pose, walking, walkPhase, sitting, pal);
+      // 21x27 square pixels -> worldW = 1.08, worldH = 1.39 matches 21/27 aspect ratio
+      this._drawGridSprite(wx, wy, wz, 1.08, 1.39, GW, GH, grid, flipX, camRot, horizonY);
     }
 
     _drawPixelArtDioramaSprites(pal, t, camRot, horizonY) {
@@ -934,27 +1380,32 @@
       // 4. Shop Owner behind counter (waves / cooks actively while 30s dish is cooking!)
       const cookingShift = this.isCooking ? Math.sin(t * 9) * 0.06 : 0;
       const ownerBob = Math.sin(t * (this.isCooking ? 7 : 2.5)) * 0.025;
+      const ownerView = this._computeRelativeView(0.25 + cookingShift, -0.05, Math.PI);
+      const ownerShowEyes = ownerView.pose === 'front' || ownerView.pose === 'front34' || ownerView.pose === 'side';
       this._drawBillboardSprite(0.25 + cookingShift, 1.08 + ownerBob, -0.05, 0.58, 0.88, (u, v) => {
         if (v < 0.35) {
           if (u < 0.28 || u > 0.72) return null;
           if (v < 0.1) return [36, 28, 26];
           if (v < 0.17) return [245, 242, 232];
+          if (!ownerShowEyes) return v < 0.26 ? [36, 28, 26] : [238, 192, 152];
           if (Math.abs(v - 0.25) < 0.03 && (Math.abs(u - 0.42) < 0.05 || Math.abs(u - 0.58) < 0.05)) return [30, 24, 22];
           return [238, 192, 152];
         }
         if (u < 0.18 || u > 0.82) return null;
-        if (u > 0.3 && u < 0.7 && v > 0.48) return [232, 224, 202];
+        if (ownerShowEyes && u > 0.3 && u < 0.7 && v > 0.48) return [232, 224, 202];
         return [48, 74, 102];
       }, camRot, horizonY);
 
       // 5. Calico Cat
+      const catView = this._computeRelativeView(1.85, 1.05, Math.PI);
+      const catShowEyes = catView.pose === 'front' || catView.pose === 'front34' || catView.pose === 'side';
       this._drawBillboardSprite(1.85, 0, 1.05, 0.4, 0.4, (u, v) => {
         if (v < 0.22) {
           if ((u > 0.22 && u < 0.36) || (u > 0.64 && u < 0.78)) return u < 0.5 ? [214, 132, 62] : [54, 42, 36];
           return null;
         }
         if (u < 0.22 || u > 0.78) return null;
-        if (v < 0.48 && (Math.abs(u - 0.38) < 0.06 || Math.abs(u - 0.62) < 0.06)) return [42, 34, 30];
+        if (catShowEyes && v < 0.48 && (Math.abs(u - 0.38) < 0.06 || Math.abs(u - 0.62) < 0.06)) return [42, 34, 30];
         if (u > 0.55 && v > 0.5) return [214, 132, 62];
         return [242, 236, 222];
       }, camRot, horizonY);
@@ -993,9 +1444,11 @@
           this.avatar.y + (this.avatar.sitting ? 0.34 : 0),
           this.avatar.z,
           this.twoD.player.profile,
+          this.avatar.bodyYaw,
           walking,
           this.avatar.bobPhase,
           this.avatar.sitting,
+          pal,
           camRot,
           horizonY
         );
@@ -1006,7 +1459,8 @@
         const wx = (peer.x - 220) * 0.05;
         const wz = (peer.y - 198) * 0.25 + 1.2;
         const wy = peer.sitting ? 0.34 : 0;
-        this._drawPlayerAvatarBillboard(wx, wy, wz, peer.profile || {}, peer.walking, peer.walkPhase, peer.sitting, camRot, horizonY);
+        const peerYaw = Number.isFinite(peer.yaw) ? peer.yaw : (peer.dir === -1 ? Math.PI * 0.5 : -Math.PI * 0.5);
+        this._drawPlayerAvatarBillboard(wx, wy, wz, peer.profile || {}, peerYaw, peer.walking, peer.walkPhase, peer.sitting, pal, camRot, horizonY);
       }
     }
 
@@ -1121,44 +1575,7 @@
     }
 
     getSignOverlays() {
-      // Only show front-facing stall signs when camera is in front of the stall
-      if (this.cam.z <= 0.72) return [];
-      const rect = this.canvas.getBoundingClientRect();
-      const scale = Math.max(rect.width / W, rect.height / H);
-      const offX = (rect.width - W * scale) * 0.5;
-      const offY = rect.height - H * scale;
-      const horizonY = Math.round(H * 0.5 + Math.sin(this.cam.pitch) * FOCAL);
-
-      const sinY = Math.sin(this.cam.yaw);
-      const cosY = Math.cos(this.cam.yaw);
-      const sinP = Math.sin(this.cam.pitch);
-      const cosP = Math.cos(this.cam.pitch);
-
-      const projectSign = (id, wx, wy, wz, kind, text, sub) => {
-        const c = this._toCam(wx, wy, wz, sinY, cosY, sinP, cosP);
-        if (c.z <= 0.8 || c.z > 14) return null;
-        const vx = W * 0.5 + (c.x / c.z) * FOCAL;
-        const vy = horizonY - (c.y / c.z) * FOCAL;
-        if (vx < -20 || vx > W + 20 || vy < -15 || vy > H + 15) return null;
-        const s = Math.max(0.55, Math.min(1.25, 3.2 / c.z));
-        return {
-          id,
-          kind,
-          text,
-          sub,
-          sx: offX + vx * scale,
-          sy: offY + vy * scale,
-          scale: s
-        };
-      };
-
-      const signs = [
-        projectSign('sign-roof', 0, 2.34, 1.07, 'roof', 'YATAI TEA & RAMEN', 'OPEN'),
-        projectSign('sign-banner', 2.39, 1.56, 0.8, 'banner', 'YATAI', 'FOOD & TEA'),
-        projectSign('sign-poster-l', -0.32, 0.65, 0.74, 'poster', 'TEA &', 'DRINKS'),
-        projectSign('sign-poster-r', 0.32, 0.65, 0.74, 'poster', 'HOT', 'FOOD')
-      ];
-      return signs.filter(Boolean);
+      return [];
     }
   }
 

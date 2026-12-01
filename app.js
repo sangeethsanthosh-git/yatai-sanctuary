@@ -514,47 +514,9 @@
       }
     }
 
-    const signs = viewMode === '2d'
-      ? (renderer.getSignOverlays ? renderer.getSignOverlays() : [])
-      : (fpRenderer.getSignOverlays ? fpRenderer.getSignOverlays() : []);
-    const seenSigns = new Set();
-
-    for (const sign of signs) {
-      seenSigns.add(sign.id);
-      let node = signNodes.get(sign.id);
-      if (!node) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `stall-sign is-${sign.kind}`;
-        const title = document.createElement('span');
-        title.className = 'sign-title';
-        const sub = document.createElement('span');
-        sub.className = 'sign-sub';
-        btn.append(title, sub);
-        btn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          syncCookingUI();
-          if (menuDialog && typeof menuDialog.showModal === 'function' && !menuDialog.open) {
-            menuDialog.showModal();
-          }
-        });
-        overlaysEl.appendChild(btn);
-        node = { btn, title, sub };
-        signNodes.set(sign.id, node);
-      }
-      if (node.title.textContent !== sign.text) node.title.textContent = sign.text;
-      if (node.sub.textContent !== (sign.sub || '')) node.sub.textContent = sign.sub || '';
-      node.sub.hidden = !sign.sub;
-      node.btn.style.left = `${sign.sx.toFixed(1)}px`;
-      node.btn.style.top = `${sign.sy.toFixed(1)}px`;
-      node.btn.style.setProperty('--sign-scale', String(sign.scale));
-    }
-
     for (const [id, node] of signNodes.entries()) {
-      if (!seenSigns.has(id)) {
-        node.btn.remove();
-        signNodes.delete(id);
-      }
+      node.btn.remove();
+      signNodes.delete(id);
     }
   }
 
