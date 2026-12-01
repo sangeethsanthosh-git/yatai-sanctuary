@@ -1,18 +1,16 @@
 /**
  * Yatai Sanctuary Pixel-Art Scene Renderer (440x240 integer pixel buffer)
  * Renders an interactive roadside yatai stall with five seasons, Day/Night lighting,
- * animated shop owner, player avatar sitting at the bench, live anonymous online peers,
- * pettable calico cat, bicycle bell, wind chime (furin), and floating thought lanterns.
+ * animated shop owner, calico cat, customizable real multiplayer avatars (WASD / click-to-walk),
+ * interactive stall props, and floating thought lanterns. Zero fake NPC pedestrians.
  */
 (function (global) {
   'use strict';
 
   const W = 440;
   const H = 240;
-  // Center the stall heroically across the viewport
   const OX = -46;
 
-  // 4x4 Bayer matrix normalized 0..15 for authentic pixel-art dithering
   const BAYER4 = [
     [0, 8, 2, 10],
     [12, 4, 14, 6],
@@ -27,8 +25,11 @@
   })();
 
   function hexToRgb(hex) {
+    if (typeof hex !== 'string') return [74, 138, 152];
     const clean = hex.replace('#', '');
+    if (clean.length !== 6) return [74, 138, 152];
     const num = parseInt(clean, 16);
+    if (Number.isNaN(num)) return [74, 138, 152];
     return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
   }
 
@@ -484,14 +485,6 @@
     '.............'
   ];
 
-  const VISITOR_OUTFITS = [
-    { jacket: [214, 96, 78], pants: [46, 58, 78], hair: [36, 28, 26], hat: [232, 198, 122], umbrella: [222, 78, 66] },
-    { jacket: [74, 138, 152], pants: [52, 48, 56], hair: [58, 38, 28], hat: [196, 94, 72], umbrella: [240, 194, 68] },
-    { jacket: [218, 168, 72], pants: [42, 54, 68], hair: [28, 24, 24], hat: [94, 146, 128], umbrella: [78, 156, 178] },
-    { jacket: [132, 108, 166], pants: [44, 46, 54], hair: [46, 32, 24], hat: [224, 146, 166], umbrella: [168, 114, 198] },
-    { jacket: [96, 154, 112], pants: [48, 52, 62], hair: [34, 30, 32], hat: [238, 178, 92], umbrella: [230, 126, 86] }
-  ];
-
   class PixelSceneRenderer {
     constructor(canvas) {
       this.canvas = canvas;
@@ -514,14 +507,16 @@
       this.lightningGlow = 0;
       this.nextLightningAt = 6.5;
 
-      // Interactive props state
       this.chimeRingTimer = 0;
       this.bellRingTimer = 0;
       this.catPurrTimer = 0;
       this.teaServedTimer = 0;
 
-      // Ephemeral remote online visitors & floating thoughts
-      this.remotePeers = [];
+      this.inputVx = 0;
+      this.inputVy = 0;
+      this.walkTarget = null;
+
+      this.remotePeersMap = new Map();
       this.floatingThoughts = [];
       this.fxParticles = [];
 
@@ -543,7 +538,6 @@
         });
       }
 
-      // Distant cozy horizon village windows visible at night
       this.horizonLights = [
         { x: 24, y: 199 }, { x: 28, y: 198 }, { x: 46, y: 199 },
         { x: 64, y: 198 }, { x: 68, y: 199 }, { x: 378, y: 199 },
@@ -574,7 +568,6 @@
         });
       }
 
-      // Towering cumulus cloud centered slightly left-behind the shifted stall
       this.cloudPuffs = [
         { x: 42, y: 194, r: 24 },
         { x: 78, y: 189, r: 28 },
@@ -667,44 +660,33 @@
     }
 
     _initCharacters() {
-      // "You" (user's avatar sitting calmly on the bench beside the stall)
       this.player = {
-        x: 240 + OX, // 194 on bench
+        x: 240 + OX,
         y: 202,
         dir: 1,
+        walking: false,
         sitting: true,
-        outfitIdx: 1,
+        walkPhase: 0,
         hasCup: true,
         emote: null,
-        emoteTimer: 0
+        emoteTimer: 0,
+        chat: null,
+        chatTimer: 0,
+        profile: {
+          name: 'Traveler',
+          gender: 'neutral',
+          outfitColor: '#4a8a98',
+          hairColor: '#241c1a',
+          hat: 'auto'
+        }
       };
 
-      // Rotating NPC visitor/customer
-      this.customer = {
-        x: 220,
-        y: 204,
-        dir: 1,
-        state: 'ordering',
-        timer: 2.2,
-        walkPhase: 0,
-        outfitIdx: 0,
-        hasCup: false
-      };
-
-      // Strolling foreground passersby
-      this.walkers = [
-        { x: 96, y: 211, dir: 1, speed: 18, walkPhase: 0.4, outfitIdx: 3 },
-        { x: 365, y: 215, dir: -1, speed: 14, walkPhase: 2.1, outfitIdx: 2 }
-      ];
-
-      // Shop owner behind the counter
       this.owner = {
         action: 'idle',
         timer: 0,
         blinkTimer: 2.4
       };
 
-      // Little calico stall cat resting by the right corner post
       this.cat = {
         x: 336 + OX,
         y: 201,
@@ -757,13 +739,44 @@
       this.pointerOffset = Math.max(-1, Math.min(1, normX));
     }
 
+    setPlayerProfile(profile) {
+      if (!profile) return;
+      this.player.profile = Object.assign({}, this.player.profile, profile);
+    }
+
+    setInputVector(vx, vy) {
+      this.inputVx = vx;
+      this.inputVy = vy;
+      if (vx !== 0 || vy !== 0) {
+        this.walkTarget = null;
+        if (this.player.sitting) {
+          this.player.sitting = false;
+          this.player.y = 205;
+        }
+      }
+    }
+
+    setWalkTarget(vx, vy) {
+      this.walkTarget = {
+        x: Math.max(22, Math.min(418, vx)),
+        y: Math.max(198, Math.min(232, vy))
+      };
+      if (this.player.sitting) {
+        this.player.sitting = false;
+        this.player.y = 205;
+      }
+    }
+
     setPlayerSitting(sitting) {
       this.player.sitting = Boolean(sitting);
+      this.walkTarget = null;
       if (this.player.sitting) {
         this.player.x = 240 + OX;
+        this.player.y = 202;
         this.player.dir = 1;
+        this.player.walking = false;
       } else {
-        this.player.x = 205 + OX;
+        this.player.y = 205;
       }
     }
 
@@ -771,8 +784,14 @@
       return this.player.sitting;
     }
 
-    setPlayerOutfit(idx) {
-      this.player.outfitIdx = Math.abs(idx | 0) % VISITOR_OUTFITS.length;
+    getPlayerPose() {
+      return {
+        x: this.player.x,
+        y: this.player.y,
+        dir: this.player.dir,
+        walking: this.player.walking,
+        sitting: this.player.sitting
+      };
     }
 
     triggerPlayerEmote(emoteKey) {
@@ -783,8 +802,58 @@
       }
     }
 
+    showPlayerChat(text) {
+      this.player.chat = text;
+      this.player.chatTimer = 7.2;
+    }
+
     setRemotePeers(peers) {
-      this.remotePeers = Array.isArray(peers) ? peers : [];
+      const nextIds = new Set();
+      if (Array.isArray(peers)) {
+        for (const p of peers) {
+          if (!p || !p.id) continue;
+          nextIds.add(p.id);
+          const existing = this.remotePeersMap.get(p.id);
+          if (existing) {
+            existing.targetX = Number.isFinite(p.x) ? p.x : existing.targetX;
+            existing.targetY = Number.isFinite(p.y) ? p.y : existing.targetY;
+            existing.dir = p.dir === -1 ? -1 : 1;
+            existing.walking = Boolean(p.walking);
+            existing.sitting = Boolean(p.sitting);
+            existing.profile = p.profile || existing.profile;
+            existing.emote = p.emote || null;
+            existing.chat = p.chat || null;
+          } else {
+            const sx = Number.isFinite(p.x) ? p.x : 110;
+            const sy = Number.isFinite(p.y) ? p.y : 208;
+            this.remotePeersMap.set(p.id, {
+              id: p.id,
+              x: sx,
+              y: sy,
+              targetX: sx,
+              targetY: sy,
+              dir: p.dir === -1 ? -1 : 1,
+              walking: Boolean(p.walking),
+              sitting: Boolean(p.sitting),
+              walkPhase: 0,
+              profile: p.profile || {
+                name: 'Traveler',
+                gender: 'neutral',
+                outfitColor: '#d6604e',
+                hairColor: '#241c1a',
+                hat: 'auto'
+              },
+              emote: p.emote || null,
+              chat: p.chat || null
+            });
+          }
+        }
+      }
+      for (const id of this.remotePeersMap.keys()) {
+        if (!nextIds.has(id)) {
+          this.remotePeersMap.delete(id);
+        }
+      }
     }
 
     releaseThought() {
@@ -800,22 +869,74 @@
     }
 
     /**
-     * Hit-test normalized canvas coordinates (0..1) and return interactive target key
+     * Exact object-fit: cover (50% 100%) transform metrics for canvas <-> client coords
      */
-    hitTest(normX, normY) {
-      const px = normX * W;
-      const py = normY * H;
-
-      if (px >= 145 && px <= 194 && py >= 166 && py <= 205) return 'bell';
-      if (px >= 184 && px <= 202 && py >= 122 && py <= 148) return 'chime';
-      if (px >= 216 && px <= 234 && py >= 126 && py <= 146) return 'lantern';
-      if (px >= 184 && px <= 204 && py >= 185 && py <= 206) return 'bench';
-      if (px >= 282 && px <= 303 && py >= 186 && py <= 205) return 'cat';
-      if (px >= 200 && px <= 288 && py >= 115 && py <= 196) return 'tea';
-      return 'sky';
+    _getViewportTransform() {
+      const rect = this.canvas.getBoundingClientRect();
+      const scale = Math.max(rect.width / W, rect.height / H);
+      const drawW = W * scale;
+      const drawH = H * scale;
+      const offX = (rect.width - drawW) * 0.5;
+      const offY = rect.height - drawH;
+      return { rect, scale, offX, offY };
     }
 
-    triggerInteraction(kind) {
+    hitTestClient(clientX, clientY) {
+      const { rect, scale, offX, offY } = this._getViewportTransform();
+      const px = (clientX - rect.left - offX) / scale;
+      const py = (clientY - rect.top - offY) / scale;
+
+      // 1. Check real remote players first so users can greet/interact with each other
+      for (const peer of this.remotePeersMap.values()) {
+        if (Math.abs(px - peer.x) <= 9 && py >= peer.y - 25 && py <= peer.y + 4) {
+          return { kind: 'peer', peer };
+        }
+      }
+
+      // 2. Check stall interactive objects
+      if (px >= 145 && px <= 194 && py >= 166 && py <= 205) return { kind: 'bell' };
+      if (px >= 184 && px <= 202 && py >= 122 && py <= 148) return { kind: 'chime' };
+      if (px >= 216 && px <= 234 && py >= 126 && py <= 146) return { kind: 'lantern' };
+      if (px >= 184 && px <= 204 && py >= 185 && py <= 206) return { kind: 'bench' };
+      if (px >= 282 && px <= 303 && py >= 186 && py <= 205) return { kind: 'cat' };
+      if (px >= 200 && px <= 288 && py >= 115 && py <= 196) return { kind: 'tea' };
+
+      // 3. Meadow ground -> click-to-walk
+      if (py >= 196) {
+        return { kind: 'walk', x: px, y: py };
+      }
+      return { kind: 'sky' };
+    }
+
+    getOverlayEntities() {
+      const { scale, offX, offY } = this._getViewportTransform();
+      const project = (vx, vy) => ({
+        sx: offX + vx * scale,
+        sy: offY + vy * scale
+      });
+
+      const list = [];
+      const pushEntity = (id, entity, isYou) => {
+        const headOffset = entity.sitting ? 24 : 26;
+        const p = project(entity.x, entity.y - headOffset);
+        list.push({
+          id,
+          sx: p.sx,
+          sy: p.sy,
+          name: (entity.profile && entity.profile.name) || 'Traveler',
+          chat: entity.chat || null,
+          isYou
+        });
+      };
+
+      pushEntity('you', this.player, true);
+      for (const peer of this.remotePeersMap.values()) {
+        pushEntity(peer.id, peer, false);
+      }
+      return list;
+    }
+
+    triggerInteraction(kind, atX, atY) {
       if (kind === 'bell') {
         this.bellRingTimer = 1.4;
         this._spawnFx(181, 166, 'note');
@@ -831,6 +952,8 @@
         this.owner.action = 'pour';
         this.player.hasCup = true;
         this._spawnFx(236, 146, 'heart');
+      } else if (kind === 'peer') {
+        this._spawnFx(atX || this.player.x, (atY || this.player.y) - 20, 'heart');
       }
     }
 
@@ -885,34 +1008,35 @@
       if (this.bellRingTimer > 0) this.bellRingTimer = Math.max(0, this.bellRingTimer - dt);
       if (this.catPurrTimer > 0) this.catPurrTimer = Math.max(0, this.catPurrTimer - dt);
       if (this.teaServedTimer > 0) this.teaServedTimer = Math.max(0, this.teaServedTimer - dt);
+
       if (this.player.emoteTimer > 0) {
         this.player.emoteTimer = Math.max(0, this.player.emoteTimer - dt);
         if (this.player.emoteTimer === 0) this.player.emote = null;
       }
+      if (this.player.chatTimer > 0) {
+        this.player.chatTimer = Math.max(0, this.player.chatTimer - dt);
+        if (this.player.chatTimer === 0) this.player.chat = null;
+      }
 
-      // Floating thoughts (sky lanterns / golden leaves)
+      // Floating thoughts
       for (let i = this.floatingThoughts.length - 1; i >= 0; i--) {
         const ft = this.floatingThoughts[i];
         ft.age += dt;
         ft.y -= ft.vy * dt;
         ft.x += Math.sin(t * 1.4 + ft.phase) * 8 * dt;
-        if (ft.y < -16) {
-          this.floatingThoughts.splice(i, 1);
-        }
+        if (ft.y < -16) this.floatingThoughts.splice(i, 1);
       }
 
-      // Interactive FX particles (notes / hearts)
+      // FX particles
       for (let i = this.fxParticles.length - 1; i >= 0; i--) {
         const fx = this.fxParticles[i];
         fx.age += dt;
         fx.y += fx.vy * dt;
         fx.x += Math.sin(t * 4 + fx.phase) * 5 * dt;
-        if (fx.age >= fx.maxAge) {
-          this.fxParticles.splice(i, 1);
-        }
+        if (fx.age >= fx.maxAge) this.fxParticles.splice(i, 1);
       }
 
-      // Gentle occasional rainy cloud-glow
+      // Gentle rainy cloud glow
       if (this.targetSeason === 'rainy') {
         if (t >= this.nextLightningAt) {
           this.lightningGlow = 1;
@@ -997,80 +1121,75 @@
         if (s.age >= 1) s.age -= 1;
       }
 
-      this._updateCharacters(dt);
+      this._updateMovementAndActors(dt);
     }
 
-    _updateCharacters(dt) {
-      const c = this.customer;
-      const targetCounterX = 272 + OX; // 226
+    _updateMovementAndActors(dt) {
+      // 1. Update "You" via WASD / Arrows or click-to-walk target
+      const p = this.player;
+      let vx = this.inputVx;
+      let vy = this.inputVy;
 
-      if (c.state === 'approaching') {
-        c.walkPhase += dt * 7.5;
-        const speed = 22;
-        if (c.x < targetCounterX) {
-          c.dir = 1;
-          c.x = Math.min(targetCounterX, c.x + speed * dt);
+      if (vx === 0 && vy === 0 && this.walkTarget) {
+        const dx = this.walkTarget.x - p.x;
+        const dy = this.walkTarget.y - p.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= 1.5) {
+          this.walkTarget = null;
         } else {
-          c.dir = -1;
-          c.x = Math.max(targetCounterX, c.x - speed * dt);
-        }
-        if (Math.abs(c.x - targetCounterX) < 0.5) {
-          c.x = targetCounterX;
-          c.dir = 1;
-          c.state = 'ordering';
-          c.timer = 5.0;
-          c.hasCup = false;
-        }
-      } else if (c.state === 'ordering') {
-        c.timer -= dt;
-        if (c.timer < 1.8) c.hasCup = true;
-        if (c.timer <= 0) {
-          c.state = 'leaving';
-          c.dir = Math.random() > 0.45 ? -1 : 1;
-        }
-      } else if (c.state === 'leaving') {
-        c.walkPhase += dt * 7.5;
-        c.x += c.dir * 22 * dt;
-        if (c.x < -18 || c.x > W + 18) {
-          c.state = 'pause';
-          c.timer = 2.0;
-        }
-      } else if (c.state === 'pause') {
-        c.timer -= dt;
-        if (c.timer <= 0) {
-          c.outfitIdx = (c.outfitIdx + 1) % VISITOR_OUTFITS.length;
-          c.hasCup = false;
-          const fromLeft = Math.random() > 0.35;
-          c.x = fromLeft ? -14 : W + 14;
-          c.dir = fromLeft ? 1 : -1;
-          c.state = 'approaching';
+          vx = dx / dist;
+          vy = dy / dist;
         }
       }
 
-      for (const w of this.walkers) {
-        w.walkPhase += dt * (w.speed * 0.36);
-        w.x += w.dir * w.speed * dt;
-        if (w.dir > 0 && w.x > W + 24) {
-          w.x = -24;
-          w.outfitIdx = (w.outfitIdx + 1) % VISITOR_OUTFITS.length;
-        } else if (w.dir < 0 && w.x < -24) {
-          w.x = W + 24;
-          w.outfitIdx = (w.outfitIdx + 1) % VISITOR_OUTFITS.length;
+      if ((vx !== 0 || vy !== 0) && !p.sitting) {
+        const mag = Math.hypot(vx, vy) || 1;
+        const speed = 44;
+        p.x = Math.max(22, Math.min(418, p.x + (vx / mag) * speed * dt));
+        p.y = Math.max(198, Math.min(232, p.y + (vy / mag) * (speed * 0.6) * dt));
+        if (Math.abs(vx) > 0.05) p.dir = vx >= 0 ? 1 : -1;
+        p.walking = true;
+        p.walkPhase += dt * 9.5;
+      } else {
+        p.walking = false;
+      }
+
+      // 2. Smoothly interpolate connected online peers
+      for (const peer of this.remotePeersMap.values()) {
+        const dx = peer.targetX - peer.x;
+        const dy = peer.targetY - peer.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 0.25) {
+          const factor = Math.min(1, dt * 12);
+          peer.x += dx * factor;
+          peer.y += dy * factor;
+          peer.walkPhase += dt * 9.5;
+        } else if (peer.walking) {
+          peer.walkPhase += dt * 9.5;
         }
       }
 
+      // 3. Shop owner animation (reacts to players nearby or idles warmly)
       this.owner.timer += dt;
       this.owner.blinkTimer -= dt;
       if (this.owner.blinkTimer <= -0.14) {
         this.owner.blinkTimer = 2.6 + Math.random() * 2.4;
       }
 
+      let someoneNearCounter = Math.abs(p.x - 240) < 42;
+      if (!someoneNearCounter) {
+        for (const peer of this.remotePeersMap.values()) {
+          if (Math.abs(peer.x - 240) < 42) {
+            someoneNearCounter = true;
+            break;
+          }
+        }
+      }
+
       if (this.teaServedTimer > 0) {
         this.owner.action = this.teaServedTimer > 1.2 ? 'pour' : 'wave';
-      } else if (c.state === 'ordering' && c.timer > 3.6) {
+      } else if (someoneNearCounter && (this.owner.timer % 6) < 1.6) {
         this.owner.action = 'wave';
-      } else if (c.state === 'ordering' && c.timer > 1.6) {
-        this.owner.action = 'pour';
       } else {
         const cycle = this.owner.timer % 9.0;
         if (cycle < 3.2) {
@@ -1082,6 +1201,7 @@
         }
       }
 
+      // 4. Calico cat
       this.cat.tailPhase += dt * (this.catPurrTimer > 0 ? 7.5 : 2.8);
       this.cat.blinkTimer -= dt;
       if (this.cat.blinkTimer <= -0.16) {
@@ -1211,8 +1331,7 @@
       this._drawWindChime(pal, t, windPhase);
       this._drawBench(pal, lanternOn);
       this._drawBannerAndPots(pal, t, windPhase);
-      this._drawRemotePeers(pal, t);
-      this._drawPeopleAndCat(pal, t, lanternOn);
+      this._drawPlayersAndCat(pal, t, lanternOn);
       this._drawForegroundGrassAndParticles(pal, t, windPhase, lanternOn);
       this._drawInteractiveFx();
 
@@ -1362,7 +1481,6 @@
         const y = Math.round(ft.y);
         const fade = ft.y < 30 ? Math.max(0, ft.y / 30) : 1;
         if (ft.isLantern) {
-          // Warm sky lantern
           this.pxAlpha(x, y, [255, 235, 160], fade);
           this.rect(x - 1, y - 3, 3, 4, [255, 168, 72]);
           this.pxAlpha(x, y - 1, [255, 245, 200], fade);
@@ -1370,7 +1488,6 @@
           this.pxAlpha(x + 2, y - 1, [255, 190, 95], 0.35 * fade);
           this.pxAlpha(x, y - 4, [235, 120, 52], 0.65 * fade);
         } else {
-          // Daytime floating golden blossom / leaf
           const c = [255, 214, 108];
           this.pxAlpha(x, y, c, fade);
           this.pxAlpha(x + (Math.sin(t * 5 + ft.phase) > 0 ? 1 : -1), y + 1, [255, 240, 175], fade);
@@ -1396,7 +1513,6 @@
         }
       }
 
-      // Distant warm village lights at night along the horizon
       if (pal.nightFactor > 0.25) {
         for (const hl of this.horizonLights) {
           this.pxAlpha(hl.x, hl.y, [255, 208, 122], pal.nightFactor * 0.72);
@@ -1479,7 +1595,6 @@
       this.line(229 + OX, 174, 227 + OX, 169, this._gradeProp([180, 190, 195], pal));
       this.hline(224 + OX, 228 + OX, 169, tire);
 
-      // Little silver bicycle bell on handlebar
       const bellFlash = this.bellRingTimer > 0 && Math.sin(t * 28) > 0;
       this.rect(226 + OX, 167, 2, 2, bellFlash ? [255, 240, 130] : this._gradeProp([205, 214, 222], pal));
 
@@ -1561,7 +1676,6 @@
       const post = pal.woodDark;
       const postHi = pal.woodMid;
 
-      // 1. Cart wheels
       for (const wx of [264 + OX, 316 + OX]) {
         this.circleFilled(wx, 199, 7, this._gradeProp([38, 30, 24], pal));
         this.circleOutline(wx, 199, 7, this._gradeProp([22, 18, 15], pal));
@@ -1570,7 +1684,6 @@
         this.rect(wx - 1, 198, 3, 3, this._gradeProp([120, 100, 80], pal));
       }
 
-      // 2. Interior backdrop
       const interiorDark = this._gradeProp([34, 46, 48], pal);
       const interiorMid = this._gradeProp([48, 63, 64], pal);
       this.rect(252 + OX, 128, 78, 35, interiorDark);
@@ -1580,7 +1693,6 @@
       this.rect(314 + OX, 142, 7, 1, this._gradeProp([240, 225, 195], pal));
       this.rect(313 + OX, 145, 8, 1, this._gradeProp([240, 225, 195], pal));
 
-      // 3. Warm lantern glow
       const lanternX = 271 + OX;
       const lanternY = 136;
       if (lanternOn) {
@@ -1601,10 +1713,8 @@
         }
       }
 
-      // 3b. Shop owner
       this._drawShopOwner(pal, t, lanternOn);
 
-      // 4. Countertop items
       this.rect(255 + OX, 152, 9, 10, this._gradeProp([158, 204, 198], pal));
       this.rect(256 + OX, 154, 7, 7, this._gradeProp([104, 156, 142], pal));
       this.rect(256 + OX, 151, 7, 2, this._gradeProp([82, 128, 92], pal));
@@ -1626,7 +1736,6 @@
       this.rect(307 + OX, 153, 8, 9, this._gradeProp([194, 136, 94], pal));
       this.rect(317 + OX, 155, 6, 7, this._gradeProp([118, 150, 124], pal));
 
-      // Freshly poured teacup on counter when user clicks stall/tea
       if (this.player.hasCup || this.teaServedTimer > 0) {
         this.rect(251 + OX, 159, 3, 3, this._gradeProp([240, 232, 212], pal));
         this.pxAlpha(252 + OX, 157 - Math.round((t * 3) % 3), [245, 250, 255], 0.55);
@@ -1644,7 +1753,6 @@
         }
       }
 
-      // 5. Hanging paper lantern
       this.line(lanternX, 128, lanternX, 131, darkWood);
       if (lanternOn) {
         this.rect(lanternX - 3, 131, 7, 10, [255, 168, 56]);
@@ -1659,7 +1767,6 @@
         this.hline(lanternX - 2, lanternX + 2, 140, this._gradeProp([90, 66, 46], pal));
       }
 
-      // 6. Hanging menu tags
       const tags = [
         { x: 256 + OX, w: 6, h: 10, c: this._gradeProp([188, 78, 56], pal), phase: 0.2 },
         { x: 281 + OX, w: 6, h: 9, c: this._gradeProp([198, 186, 132], pal), phase: 1.1 },
@@ -1675,7 +1782,6 @@
         this.hline(tg.x + sway + 1, tg.x + sway + tg.w - 2, 136, ink);
       }
 
-      // 7. Lower red wooden panel & two white posters
       this.rect(252 + OX, 166, 78, 27, pal.redPanel);
       this.hline(252 + OX, 329 + OX, 166, pal.redShade);
       this.hline(252 + OX, 329 + OX, 167, pal.redShade);
@@ -1686,7 +1792,6 @@
       this._drawPoster(277 + OX, 171, POSTER_LEFT, this._gradeProp([242, 237, 224], pal), this._gradeProp([38, 32, 28], pal), pal);
       this._drawPoster(296 + OX, 171, POSTER_RIGHT, this._gradeProp([236, 230, 214], pal), this._gradeProp([38, 32, 28], pal), pal);
 
-      // 8. Main wooden frame
       this.rect(248 + OX, 127, 4, 70, post);
       this.line(249 + OX, 128, 249 + OX, 196, postHi);
       this.rect(330 + OX, 127, 4, 70, post);
@@ -1697,17 +1802,14 @@
       this.rect(248 + OX, 193, 86, 4, post);
       this.hline(248 + OX, 333 + OX, 196, darkWood);
 
-      // Trailing green herb sprig
       const vineSway = Math.round(Math.sin(windPhase * 0.9) * 0.8);
       this.rect(322 + OX + vineSway, 158, 9, 4, pal.leafMid);
       this.rect(325 + OX + vineSway, 161, 8, 4, pal.leafHi);
       this.rect(327 + OX + vineSway, 164, 5, 3, pal.leafDark);
 
-      // 9. Tall vertical bamboo pole
       this.rect(329 + OX, 94, 2, 24, pal.woodMid);
       this.line(330 + OX, 94, 330 + OX, 117, pal.woodDark);
 
-      // 10. Slanted roof
       this.hline(225 + OX, 237 + OX, 125, pal.woodMid);
       this.hline(225 + OX, 237 + OX, 126, pal.woodDark);
       this.rect(236 + OX, 125, 108, 4, darkWood);
@@ -1749,27 +1851,23 @@
     }
 
     _drawWindChime(pal, t, windPhase) {
-      // Glass furin hanging from the left roof eave
-      const cx = 242 + OX; // 196
+      const cx = 242 + OX;
       const cy = 128;
       const ringBoost = this.chimeRingTimer > 0 ? Math.sin(t * 16) * 2.2 : 0;
       const sway = Math.round(Math.sin(windPhase * 1.4) * (pal.windAmp * 0.55) + ringBoost);
 
       this.line(cx, cy, cx, cy + 2, pal.woodDeep);
-      // Glass dome
       const glass = this._gradeProp([152, 224, 238], pal);
       const glassHi = this._gradeProp([232, 252, 255], pal);
       this.rect(cx - 2, cy + 2, 5, 4, glass);
       this.px(cx - 1, cy + 3, glassHi);
-      // Tanzaku paper strip fluttering below
       const paper = this._gradeProp([236, 98, 86], pal);
       this.line(cx, cy + 6, cx + sway, cy + 8, pal.woodDark);
       this.rect(cx + sway - 1, cy + 8, 2, 6, paper);
     }
 
     _drawBench(pal, lanternOn) {
-      // Cozy wooden stool / small bench just left of the stall front
-      const bx = 236 + OX; // 190
+      const bx = 236 + OX;
       const by = 194;
       this.rect(bx, by, 13, 3, pal.woodHi);
       this.hline(bx, bx + 12, by + 2, pal.woodDark);
@@ -1868,21 +1966,26 @@
       }
     }
 
-    _drawPerson(person, pal, t, options) {
-      const outfit = VISITOR_OUTFITS[person.outfitIdx % VISITOR_OUTFITS.length];
+    _drawAvatar(person, pal, t, options) {
+      const profile = person.profile || {};
+      const gender = profile.gender || 'neutral';
+      const baseJacket = hexToRgb(profile.outfitColor || '#4a8a98');
+      const baseHair = hexToRgb(profile.hairColor || '#241c1a');
+
       const cx = Math.round(person.x);
       const footY = Math.round(person.y);
       const dir = person.dir >= 0 ? 1 : -1;
-      const walking = Boolean(options.walking);
-      const sitting = Boolean(options.sitting);
+      const walking = Boolean(person.walking);
+      const sitting = Boolean(person.sitting);
 
-      const stride = walking ? Math.round(Math.sin(person.walkPhase) * 2.2) : 0;
-      const bob = walking ? (Math.abs(Math.cos(person.walkPhase)) > 0.7 ? -1 : 0) : (sitting ? 0 : (Math.sin(t * 2 + cx) > 0.6 ? -1 : 0));
+      const stride = walking ? Math.round(Math.sin(person.walkPhase || 0) * 2.2) : 0;
+      const bob = walking ? (Math.abs(Math.cos(person.walkPhase || 0)) > 0.7 ? -1 : 0) : (sitting ? 0 : (Math.sin(t * 2 + cx) > 0.65 ? -1 : 0));
 
       const skin = this._gradeProp([236, 188, 148], pal);
-      const hair = this._gradeProp(outfit.hair, pal);
-      const jacket = this._gradeProp(outfit.jacket, pal);
-      const pants = this._gradeProp(outfit.pants, pal);
+      const hair = this._gradeProp(baseHair, pal);
+      const jacket = this._gradeProp(baseJacket, pal);
+      const jacketShade = this._gradeProp(lerpRgb(baseJacket, [16, 18, 26], 0.28), pal);
+      const pants = this._gradeProp([46, 54, 68], pal);
       const shoes = this._gradeProp([32, 28, 30], pal);
 
       if (!sitting) {
@@ -1892,14 +1995,22 @@
         this.px(cx - 2 + stride + (dir > 0 ? 1 : 0), footY - 1, shoes);
         this.px(cx + 1 - stride + (dir > 0 ? 1 : 0), footY - 1, shoes);
       } else {
-        // Sitting legs bent forward cleanly on bench
         this.rect(cx - 2, footY - 5, 4, 3, pants);
         this.rect(cx + 1, footY - 4, 2, 4, pants);
         this.px(cx + 2, footY - 1, shoes);
       }
 
       const topY = sitting ? footY - 13 : footY - 15 + bob;
-      this.rect(cx - 3, topY, 7, 9, jacket);
+      if (gender === 'masculine') {
+        this.rect(cx - 4, topY, 9, 8, jacket);
+        this.hline(cx - 3, cx + 3, topY + 8, jacketShade);
+      } else if (gender === 'feminine') {
+        this.rect(cx - 3, topY, 7, 6, jacket);
+        this.rect(cx - 4, topY + 6, 9, 4, jacketShade);
+      } else {
+        this.rect(cx - 3, topY, 7, 9, jacket);
+        this.hline(cx - 3, cx + 3, topY + 8, jacketShade);
+      }
 
       const armSwing = walking ? -stride : 0;
       this.line(cx - 4, topY + 2, cx - 4 + armSwing, topY + 7, jacket);
@@ -1914,29 +2025,55 @@
       this.rect(cx - 2, headY, 5, 6, skin);
       this.rect(cx - 3, headY - 1, 7, 3, hair);
       this.rect(dir > 0 ? cx - 3 : cx + 2, headY + 1, 2, 4, hair);
+      if (gender === 'feminine') {
+        this.rect(cx - 3, headY + 2, 1, 6, hair);
+        this.rect(cx + 3, headY + 2, 1, 6, hair);
+      } else if (gender === 'neutral') {
+        this.rect(cx - 3, headY + 2, 1, 4, hair);
+        this.rect(cx + 3, headY + 2, 1, 4, hair);
+      }
       this.px(dir > 0 ? cx + 1 : cx - 1, headY + 3, [30, 26, 24]);
 
-      if (this.targetSeason === 'winter') {
-        const hat = this._gradeProp(outfit.hat, pal);
-        this.rect(cx - 3, headY - 3, 7, 3, hat);
-        this.px(cx, headY - 4, [242, 246, 250]);
-        this.rect(cx - 3, topY - 1, 7, 2, hat);
-        this.line(cx - dir * 3, topY, cx - dir * 5, topY + 2, hat);
+      // Hat / Accessory
+      let hat = profile.hat || 'auto';
+      if (hat === 'auto') {
+        if (this.targetSeason === 'winter') hat = 'beanie';
+        else if (this.targetSeason === 'summer') hat = 'straw';
+        else hat = 'none';
+      }
 
+      if (hat === 'beanie') {
+        const beanie = this._gradeProp(lerpRgb(baseJacket, [240, 240, 245], 0.35), pal);
+        this.rect(cx - 3, headY - 3, 7, 3, beanie);
+        this.px(cx, headY - 4, [245, 248, 252]);
+        this.rect(cx - 3, topY - 1, 7, 2, beanie);
+        this.line(cx - dir * 3, topY, cx - dir * 5, topY + 2, beanie);
+      } else if (hat === 'straw') {
+        const straw = this._gradeProp([232, 204, 132], pal);
+        const ribbon = this._gradeProp([194, 72, 62], pal);
+        this.hline(cx - 5, cx + 5, headY, straw);
+        this.rect(cx - 3, headY - 3, 6, 3, straw);
+        this.hline(cx - 3, cx + 2, headY - 1, ribbon);
+      } else if (hat === 'ribbon') {
+        const bow = this._gradeProp([236, 98, 128], pal);
+        this.rect(cx + (dir > 0 ? -3 : 2), headY - 2, 2, 2, bow);
+        this.px(cx + (dir > 0 ? -4 : 4), headY - 1, bow);
+      } else if (hat === 'cap') {
+        const capCol = this._gradeProp(lerpRgb(baseJacket, [255, 255, 255], 0.25), pal);
+        this.rect(cx - 3, headY - 2, 7, 2, capCol);
+        this.hline(cx + (dir > 0 ? 1 : -5), cx + (dir > 0 ? 5 : -1), headY, capCol);
+      }
+
+      // Winter breath & Rainy umbrella
+      if (this.targetSeason === 'winter') {
         const breathCycle = (t * 0.7 + (person.walkPhase || 0) * 0.3) % 1;
         if (breathCycle < 0.45) {
           const bx = cx + dir * (4 + Math.round(breathCycle * 6));
           const by = headY + 3 - Math.round(breathCycle * 4);
           this.pxAlpha(bx, by, [235, 245, 255], (0.45 - breathCycle) * 1.4);
         }
-      } else if (this.targetSeason === 'summer') {
-        const straw = this._gradeProp([232, 204, 132], pal);
-        const ribbon = this._gradeProp([194, 72, 62], pal);
-        this.hline(cx - 5, cx + 5, headY, straw);
-        this.rect(cx - 3, headY - 3, 6, 3, straw);
-        this.hline(cx - 3, cx + 2, headY - 1, ribbon);
       } else if (this.targetSeason === 'rainy') {
-        const umb = this._gradeProp(outfit.umbrella, pal);
+        const umb = this._gradeProp(baseJacket, pal);
         const umbShade = lerpRgb(umb, [20, 25, 35], 0.25);
         const umbY = headY - 8;
         this.line(cx + dir * 2, topY + 2, cx + dir * 2, umbY + 2, [195, 200, 208]);
@@ -1946,14 +2083,12 @@
         this.px(cx + dir * 2, umbY - 1, [200, 205, 210]);
       }
 
-      if (options.isYou) {
-        // Subtle "YOU" pixel diamond marker above avatar's head when standing/sitting
-        const markerY = this.targetSeason === 'rainy' ? headY - 13 : headY - 7;
-        this.pxAlpha(cx, markerY, [255, 232, 128], 0.9);
-      }
-
       if (options.lanternOn && cx > 190 && cx < 295) {
         this.pxAlpha(cx + 1, topY + 2, [255, 196, 102], 0.32);
+      }
+
+      if (person.emote && !person.chat) {
+        this._drawEmoteBubble(cx, footY - 31, t, person.emote);
       }
     }
 
@@ -1965,13 +2100,9 @@
       this.rect(bx, by + 1, 11, 5, [250, 246, 232]);
       this.px(bx + 4, by + 7, [250, 246, 232]);
 
-      if (kind === 'tea' || kind === true) {
+      if (kind === 'tea') {
         this.rect(bx + 4, by + 3, 3, 2, [186, 86, 56]);
         this.px(bx + 5, by + 1, [145, 175, 185]);
-      } else if (kind === 'rain') {
-        this.rect(bx + 3, by + 2, 5, 2, [96, 148, 212]);
-        this.px(bx + 4, by + 5, [76, 138, 214]);
-        this.px(bx + 6, by + 5, [76, 138, 214]);
       } else if (kind === 'calm') {
         this.px(bx + 5, by + 2, [235, 172, 46]);
         this.hline(bx + 4, bx + 6, by + 3, [250, 204, 72]);
@@ -1984,10 +2115,6 @@
       } else if (kind === 'wave') {
         this.rect(bx + 4, by + 2, 3, 3, [224, 152, 82]);
         this.px(bx + 7, by + 2, [224, 152, 82]);
-      } else {
-        this.px(bx + 3, by + 3, [214, 82, 74]);
-        this.px(bx + 5, by + 3, [214, 82, 74]);
-        this.px(bx + 7, by + 3, [214, 82, 74]);
       }
     }
 
@@ -2018,65 +2145,22 @@
       }
     }
 
-    _drawRemotePeers(pal, t) {
-      for (const peer of this.remotePeers) {
-        const px = Math.round(36 + (peer.xNorm || 0.2) * (W - 72));
-        // Keep remote peers out from overlapping the stall facade directly
-        const safeX = px > 194 && px < 292 ? (px < 243 ? 132 : 340) : px;
-        const peerPerson = {
-          x: safeX,
-          y: 205 + ((peer.outfitIdx || 0) % 3) * 3,
-          dir: safeX < 220 ? 1 : -1,
-          outfitIdx: peer.outfitIdx || 0,
-          walkPhase: 0
-        };
-        this._drawPerson(peerPerson, pal, t, {
-          walking: false,
-          sitting: false,
-          hasCup: peer.emote === 'tea',
-          lanternOn: this.isLanternOn()
-        });
-        if (peer.emote) {
-          this._drawEmoteBubble(safeX, peerPerson.y - 31, t, peer.emote);
-        }
-      }
-    }
-
-    _drawPeopleAndCat(pal, t, lanternOn) {
+    _drawPlayersAndCat(pal, t, lanternOn) {
       this._drawStallCat(pal, lanternOn);
 
-      // Draw "You" sitting on the bench or standing beside the stall
-      this._drawPerson(this.player, pal, t, {
-        walking: false,
-        sitting: this.player.sitting,
-        hasCup: this.player.hasCup,
-        lanternOn,
-        isYou: true
-      });
-      if (this.player.emote) {
-        this._drawEmoteBubble(Math.round(this.player.x), Math.round(this.player.y) - 31, t, this.player.emote);
+      // Depth-sort all real online avatars ("You" + remote players) by Y
+      const actors = [{ entity: this.player, isYou: true }];
+      for (const peer of this.remotePeersMap.values()) {
+        actors.push({ entity: peer, isYou: false });
       }
+      actors.sort((a, b) => a.entity.y - b.entity.y);
 
-      // Draw rotating NPC customer
-      const c = this.customer;
-      if (c.state !== 'pause') {
-        this._drawPerson(c, pal, t, {
-          walking: c.state === 'approaching' || c.state === 'leaving',
-          hasCup: c.hasCup,
-          lanternOn
-        });
-        if (c.state === 'ordering') {
-          this._drawEmoteBubble(Math.round(c.x), Math.round(c.y) - 31, t, c.hasCup ? 'tea' : 'chat');
-        }
-      }
-
-      // Draw passersby
-      const sortedWalkers = this.walkers.slice().sort((a, b) => a.y - b.y);
-      for (const w of sortedWalkers) {
-        this._drawPerson(w, pal, t, {
-          walking: true,
-          hasCup: false,
-          lanternOn
+      for (const item of actors) {
+        const ent = item.entity;
+        this._drawAvatar(ent, pal, t, {
+          hasCup: ent.hasCup || ent.emote === 'tea',
+          lanternOn,
+          isYou: item.isYou
         });
       }
     }
@@ -2220,7 +2304,6 @@
           this.pxAlpha(x + 1, y + 1, c, alpha);
           this.pxAlpha(x, y + 2, c, alpha);
         } else {
-          // Musical note
           const c = [255, 236, 130];
           this.pxAlpha(x, y + 2, c, alpha);
           this.pxAlpha(x + 1, y + 2, c, alpha);

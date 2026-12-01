@@ -1,11 +1,6 @@
 (function () {
   'use strict';
 
-  // Conditionally load popover polyfill only where native Popover API is absent
-  if (!Object.hasOwn(HTMLElement.prototype, 'popover')) {
-    import('https://unpkg.com/@oddbird/popover-polyfill@latest/dist/popover.min.js').catch(() => {});
-  }
-
   const SEASONS = ['spring', 'summer', 'rainy', 'autumn', 'winter'];
   const SEASON_META = {
     spring: { day: 'SPRING · DAY · 19°C', night: 'SPRING · NIGHT · 13°C' },
@@ -26,22 +21,25 @@
       'The stall cat leans into your hand with sleepy eyes.'
     ],
     chime: [
-      'The glass wind chime rings cleanly in the breeze.',
-      'A gentle chime drifts across the meadow.'
+      'The glass wind chime rings cleanly in the breeze.'
     ],
     bell: [
       'Ding-ding! The old bicycle bell echoes softly.'
     ],
     sit: 'You take a quiet seat on the wooden bench beside the stall.',
-    stand: 'You stand up beside the meadow path.',
+    stand: 'You stand up on the meadow path.',
     thought: 'Your thought lifts into the sky and drifts away gently.'
   };
 
+  const PROFILE_STORAGE_KEY = 'yatai-sanctuary-profile-v1';
+
   const canvas = document.getElementById('pixel-scene');
   const heroStage = document.getElementById('hero-stage');
+  const overlaysEl = document.getElementById('world-overlays');
   const badgeText = document.getElementById('season-badge-text');
   const presenceText = document.getElementById('presence-text');
   const whisperToast = document.getElementById('whisper-toast');
+  const chatFeed = document.getElementById('chat-feed');
 
   const seasonButtons = Array.from(document.querySelectorAll('[data-season-btn]'));
   const timeButtons = Array.from(document.querySelectorAll('[data-time-btn]'));
@@ -62,17 +60,76 @@
   const zenBtn = document.getElementById('zen-toggle');
   const zenRestoreBtn = document.getElementById('zen-restore');
 
+  const chatForm = document.getElementById('chat-form');
+  const chatInput = document.getElementById('chat-input');
+
+  // Options modal & Avatar customization controls
+  const optionsDialog = document.getElementById('options-dialog');
+  const optionsOpenBtn = document.getElementById('options-open-btn');
+  const tabButtons = Array.from(document.querySelectorAll('[data-tab-btn]'));
+  const tabPanels = Array.from(document.querySelectorAll('[data-tab-panel]'));
+
+  const avatarForm = document.getElementById('avatar-form');
+  const optName = document.getElementById('opt-name');
+  const genderButtons = Array.from(document.querySelectorAll('[data-gender-btn]'));
+  const outfitSwatches = Array.from(document.querySelectorAll('[data-outfit]'));
+  const optOutfitColor = document.getElementById('opt-outfit-color');
+  const hairSwatches = Array.from(document.querySelectorAll('[data-hair]'));
+  const optHairColor = document.getElementById('opt-hair-color');
+  const optHat = document.getElementById('opt-hat');
+
   const timerDisplay = document.getElementById('timer-display');
-  const timerPillLabel = document.getElementById('timer-pill-label');
   const timerStartBtn = document.getElementById('timer-start-btn');
   const timerResetBtn = document.getElementById('timer-reset-btn');
   const timerPresetBtns = Array.from(document.querySelectorAll('[data-timer-mins]'));
 
   const thoughtForm = document.getElementById('thought-form');
   const thoughtInput = document.getElementById('thought-input');
-  const thoughtPopover = document.getElementById('thought-popover');
+
+  // Fallback for browsers lacking dialog closedby="any"
+  if (!('closedBy' in HTMLDialogElement.prototype)) {
+    const outside = (e, dialog) => {
+      const r = dialog.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    let pressedOutside = false;
+    optionsDialog.addEventListener('pointerdown', (e) => {
+      pressedOutside = outside(e, optionsDialog);
+    });
+    optionsDialog.addEventListener('pointerup', (e) => {
+      if (pressedOutside && outside(e, optionsDialog)) optionsDialog.close();
+    });
+  }
+
+  function loadStoredProfile() {
+    try {
+      const raw = window.localStorage.getItem(PROFILE_STORAGE_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch {
+      // Ignore storage failures
+    }
+    return null;
+  }
+
+  function saveStoredProfile(profile) {
+    try {
+      window.localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
+    } catch {
+      // Ignore storage failures
+    }
+  }
+
+  const storedProfile = loadStoredProfile();
+  let currentProfile = storedProfile || {
+    name: 'Traveler',
+    gender: 'neutral',
+    outfitColor: '#4a8a98',
+    hairColor: '#241c1a',
+    hat: 'auto'
+  };
 
   const renderer = new window.PixelSceneRenderer(canvas);
+  renderer.setPlayerProfile(currentProfile);
   const audio = new window.CozyAudioEngine();
   const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -86,6 +143,8 @@
 
   let rafId = null;
   let lastFrameTime = 0;
+  const keysDown = new Set();
+  const overlayNodes = new Map();
 
   function showWhisper(text) {
     whisperToast.textContent = text;
@@ -95,6 +154,18 @@
     return list[Math.floor(Math.random() * list.length)];
   }
 
+  function pushChatFeed(name, text) {
+    const li = document.createElement('li');
+    const strong = document.createElement('strong');
+    strong.textContent = name;
+    li.appendChild(strong);
+    li.appendChild(document.createTextNode(text));
+    chatFeed.appendChild(li);
+    while (chatFeed.children.length > 4) {
+      chatFeed.removeChild(chatFeed.firstChild);
+    }
+  }
+
   function syncLanternUI() {
     const on = renderer.isLanternOn();
     lanternBtn.setAttribute('aria-pressed', String(on));
@@ -102,6 +173,12 @@
 
   function syncMotionButtonUI() {
     motionLabel.textContent = userPaused ? 'Play' : 'Pause';
+  }
+
+  function syncSitUI() {
+    const sitting = renderer.isPlayerSitting();
+    sitBtn.setAttribute('aria-pressed', String(sitting));
+    sitBtn.textContent = sitting ? 'Sitting' : 'Standing';
   }
 
   function updateReadout() {
@@ -152,19 +229,114 @@
     }
   }
 
-  // Anonymous zero-data presence (WebSocket when available, BroadcastChannel across tabs otherwise)
-  const presence = new window.SanctuaryPresence((snapshot) => {
-    renderer.setPlayerOutfit(snapshot.selfOutfit);
-    renderer.setRemotePeers(snapshot.peers);
-
-    if (snapshot.count <= 1) {
-      presenceText.textContent = '1 quiet visitor (you)';
-    } else if (snapshot.mode === 'live-ws') {
-      presenceText.textContent = `${snapshot.count} quiet visitors here`;
-    } else {
-      presenceText.textContent = `${snapshot.count} open sanctuary tabs`;
+  // Real-time multiplayer presence
+  const presence = new window.SanctuaryPresence({
+    initialProfile: currentProfile,
+    onPresence: (snapshot) => {
+      renderer.setRemotePeers(snapshot.peers);
+      if (snapshot.count <= 1) {
+        presenceText.textContent = '1 quiet visitor (you)';
+      } else if (snapshot.mode === 'live-ws') {
+        presenceText.textContent = `${snapshot.count} quiet visitors here`;
+      } else {
+        presenceText.textContent = `${snapshot.count} open tabs`;
+      }
+    },
+    onChat: (msg) => {
+      if (!msg || !msg.text) return;
+      pushChatFeed(msg.name || 'Traveler', msg.text);
+      if (msg.id === presence.selfId) {
+        renderer.showPlayerChat(msg.text);
+      }
+    },
+    onInteract: (msg) => {
+      if (!msg) return;
+      if (msg.targetId === presence.selfId) {
+        audio.playChime();
+        renderer.triggerInteraction('peer');
+        showWhisper(`${msg.fromName || 'A visitor'} waved warmly at you.`);
+      }
     }
   });
+
+  function syncAvatarFormFromProfile(p) {
+    optName.value = p.name || 'Traveler';
+    optOutfitColor.value = p.outfitColor || '#4a8a98';
+    optHairColor.value = p.hairColor || '#241c1a';
+    optHat.value = p.hat || 'auto';
+
+    for (const btn of genderButtons) {
+      const match = btn.getAttribute('data-gender-btn') === p.gender;
+      btn.classList.toggle('is-active', match);
+      btn.setAttribute('aria-pressed', String(match));
+    }
+    for (const sw of outfitSwatches) {
+      sw.classList.toggle('is-active', sw.getAttribute('data-outfit') === p.outfitColor);
+    }
+    for (const sw of hairSwatches) {
+      sw.classList.toggle('is-active', sw.getAttribute('data-hair') === p.hairColor);
+    }
+  }
+
+  function applyLiveProfileDraft(draft) {
+    currentProfile = Object.assign({}, currentProfile, draft);
+    renderer.setPlayerProfile(currentProfile);
+    presence.sendProfile(currentProfile);
+    if (!shouldRunLoop()) renderer.render();
+  }
+
+  // Sync nametags & speech bubbles smoothly over canvas
+  function syncWorldOverlays() {
+    const entities = renderer.getOverlayEntities();
+    const seen = new Set();
+
+    for (const ent of entities) {
+      seen.add(ent.id);
+      let node = overlayNodes.get(ent.id);
+      if (!node) {
+        const wrap = document.createElement('div');
+        wrap.className = 'player-tag-wrap';
+        const bubble = document.createElement('div');
+        bubble.className = 'player-chat-bubble';
+        bubble.hidden = true;
+        const nameEl = document.createElement('div');
+        nameEl.className = ent.isYou ? 'player-nameplate is-you' : 'player-nameplate';
+        wrap.appendChild(bubble);
+        wrap.appendChild(nameEl);
+        overlaysEl.appendChild(wrap);
+        node = { wrap, bubble, nameEl };
+        overlayNodes.set(ent.id, node);
+      }
+
+      node.wrap.style.left = `${ent.sx.toFixed(1)}px`;
+      node.wrap.style.top = `${ent.sy.toFixed(1)}px`;
+      node.nameEl.textContent = ent.isYou ? `${ent.name} (You)` : ent.name;
+
+      if (ent.chat) {
+        node.bubble.textContent = ent.chat;
+        node.bubble.hidden = false;
+      } else {
+        node.bubble.hidden = true;
+      }
+    }
+
+    for (const [id, node] of overlayNodes.entries()) {
+      if (!seen.has(id)) {
+        node.wrap.remove();
+        overlayNodes.delete(id);
+      }
+    }
+  }
+
+  function updateKeyboardInputVector() {
+    let vx = 0;
+    let vy = 0;
+    if (keysDown.has('KeyA') || keysDown.has('ArrowLeft')) vx -= 1;
+    if (keysDown.has('KeyD') || keysDown.has('ArrowRight')) vx += 1;
+    if (keysDown.has('KeyW') || keysDown.has('ArrowUp')) vy -= 1;
+    if (keysDown.has('KeyS') || keysDown.has('ArrowDown')) vy += 1;
+    renderer.setInputVector(vx, vy);
+  }
 
   function shouldRunLoop() {
     return !userPaused && !tabHidden;
@@ -178,7 +350,6 @@
 
     const rawDt = lastFrameTime ? Math.min(0.05, (now - lastFrameTime) / 1000) : 0.016;
     lastFrameTime = now;
-    // Gently slow ambient motion instead of freezing when prefers-reduced-motion is enabled
     const dt = reducedMotionQuery.matches ? rawDt * 0.35 : rawDt;
 
     if (autoCycle) {
@@ -197,6 +368,10 @@
 
     renderer.update(dt);
     renderer.render();
+    syncWorldOverlays();
+    syncSitUI();
+    presence.sendMove(renderer.getPlayerPose());
+
     rafId = window.requestAnimationFrame(tick);
   }
 
@@ -212,7 +387,36 @@
     }
   }
 
-  // Season & Time buttons
+  // Keyboard WASD / Arrow movement (disabled while typing or inside modal)
+  function isTypingTarget(target) {
+    if (!target) return false;
+    const tag = target.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || optionsDialog.open;
+  }
+
+  window.addEventListener('keydown', (event) => {
+    if (isTypingTarget(event.target)) return;
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) {
+      event.preventDefault();
+      keysDown.add(event.code);
+      updateKeyboardInputVector();
+    } else if (event.key === 'Enter' && document.activeElement !== chatInput) {
+      chatInput.focus();
+    }
+  });
+
+  window.addEventListener('keyup', (event) => {
+    if (keysDown.delete(event.code)) {
+      updateKeyboardInputVector();
+    }
+  });
+
+  window.addEventListener('blur', () => {
+    keysDown.clear();
+    updateKeyboardInputVector();
+  });
+
+  // Season & Time controls
   for (const btn of seasonButtons) {
     btn.addEventListener('click', () => {
       autoCycleElapsed = 0;
@@ -236,28 +440,41 @@
       if (emote === 'tea') {
         audio.playPour();
         showWhisper(pickWhisper(WHISPERS.tea));
-      } else if (emote === 'cat') {
-        renderer.triggerInteraction('cat');
-        audio.playPurr();
-        showWhisper(pickWhisper(WHISPERS.cat));
       } else if (emote === 'calm') {
         audio.playChime();
         showWhisper('You share a quiet moment of calm.');
       } else if (emote === 'wave') {
-        showWhisper('You offer a gentle wave to anyone passing by.');
+        showWhisper('You offer a friendly wave to everyone nearby.');
       }
       if (!shouldRunLoop()) renderer.render();
     });
   }
 
+  // Chat submit
+  chatForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const text = chatInput.value.trim();
+    if (!text) return;
+    chatInput.value = '';
+    renderer.showPlayerChat(text);
+    presence.sendChat(text);
+    if (presence.mode !== 'live-ws') {
+      pushChatFeed(currentProfile.name, text);
+    }
+    syncWorldOverlays();
+  });
+
   // Sit / Stand bench toggle
   sitBtn.addEventListener('click', () => {
     const nextSit = !renderer.isPlayerSitting();
     renderer.setPlayerSitting(nextSit);
-    sitBtn.setAttribute('aria-pressed', String(nextSit));
-    sitBtn.textContent = nextSit ? 'Sitting' : 'Standing';
+    syncSitUI();
+    presence.sendMove(renderer.getPlayerPose());
     showWhisper(nextSit ? WHISPERS.sit : WHISPERS.stand);
-    if (!shouldRunLoop()) renderer.render();
+    if (!shouldRunLoop()) {
+      renderer.render();
+      syncWorldOverlays();
+    }
   });
 
   // Lantern toggle
@@ -270,37 +487,121 @@
   }
   lanternBtn.addEventListener('click', toggleLantern);
 
-  // Canvas hit-testing interactions
+  // Canvas hit-testing: players, stall objects, or click-to-walk on meadow
   canvas.addEventListener('click', (event) => {
-    const rect = canvas.getBoundingClientRect();
-    const normX = (event.clientX - rect.left) / rect.width;
-    const normY = (event.clientY - rect.top) / rect.height;
-    const target = renderer.hitTest(normX, normY);
-
-    if (target === 'lantern') {
+    const hit = renderer.hitTestClient(event.clientX, event.clientY);
+    if (hit.kind === 'peer') {
+      const peer = hit.peer;
+      renderer.triggerInteraction('peer', peer.x, peer.y);
+      renderer.triggerPlayerEmote('wave');
+      presence.sendEmote('wave');
+      presence.sendInteract(peer.id, 'wave');
+      audio.playChime();
+      showWhisper(`You waved hello to ${(peer.profile && peer.profile.name) || 'a visitor'}.`);
+    } else if (hit.kind === 'lantern') {
       toggleLantern();
-    } else if (target === 'bell') {
+    } else if (hit.kind === 'bell') {
       renderer.triggerInteraction('bell');
       audio.playBell();
       showWhisper(pickWhisper(WHISPERS.bell));
-    } else if (target === 'chime') {
+    } else if (hit.kind === 'chime') {
       renderer.triggerInteraction('chime');
       audio.playChime();
       showWhisper(pickWhisper(WHISPERS.chime));
-    } else if (target === 'cat') {
+    } else if (hit.kind === 'cat') {
       renderer.triggerInteraction('cat');
       audio.playPurr();
       showWhisper(pickWhisper(WHISPERS.cat));
-    } else if (target === 'bench') {
+    } else if (hit.kind === 'bench') {
       sitBtn.click();
-    } else if (target === 'tea') {
+    } else if (hit.kind === 'tea') {
       renderer.triggerInteraction('tea');
       audio.playPour();
       showWhisper(pickWhisper(WHISPERS.tea));
-    } else {
-      toggleLantern();
+    } else if (hit.kind === 'walk') {
+      renderer.setWalkTarget(hit.x, hit.y);
     }
     if (!shouldRunLoop()) renderer.render();
+  });
+
+  // Options modal & tabs
+  function switchOptionsTab(tabName) {
+    for (const btn of tabButtons) {
+      const active = btn.getAttribute('data-tab-btn') === tabName;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', String(active));
+    }
+    for (const panel of tabPanels) {
+      panel.hidden = panel.getAttribute('data-tab-panel') !== tabName;
+    }
+  }
+
+  for (const btn of tabButtons) {
+    btn.addEventListener('click', () => {
+      switchOptionsTab(btn.getAttribute('data-tab-btn'));
+    });
+  }
+
+  optionsOpenBtn.addEventListener('click', () => {
+    syncAvatarFormFromProfile(currentProfile);
+    switchOptionsTab('avatar');
+    optionsDialog.showModal();
+  });
+
+  optionsDialog.addEventListener('close', () => {
+    optionsDialog.returnValue = '';
+  });
+
+  // Avatar customization inputs
+  for (const btn of genderButtons) {
+    btn.addEventListener('click', () => {
+      const g = btn.getAttribute('data-gender-btn');
+      applyLiveProfileDraft({ gender: g });
+      syncAvatarFormFromProfile(currentProfile);
+    });
+  }
+
+  for (const sw of outfitSwatches) {
+    sw.addEventListener('click', () => {
+      const col = sw.getAttribute('data-outfit');
+      applyLiveProfileDraft({ outfitColor: col });
+      syncAvatarFormFromProfile(currentProfile);
+    });
+  }
+
+  optOutfitColor.addEventListener('input', () => {
+    applyLiveProfileDraft({ outfitColor: optOutfitColor.value });
+  });
+
+  for (const sw of hairSwatches) {
+    sw.addEventListener('click', () => {
+      const col = sw.getAttribute('data-hair');
+      applyLiveProfileDraft({ hairColor: col });
+      syncAvatarFormFromProfile(currentProfile);
+    });
+  }
+
+  optHairColor.addEventListener('input', () => {
+    applyLiveProfileDraft({ hairColor: optHairColor.value });
+  });
+
+  optHat.addEventListener('change', () => {
+    applyLiveProfileDraft({ hat: optHat.value });
+  });
+
+  avatarForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const cleanName = optName.value.trim().slice(0, 14) || 'Traveler';
+    applyLiveProfileDraft({
+      name: cleanName,
+      outfitColor: optOutfitColor.value,
+      hairColor: optHairColor.value,
+      hat: optHat.value
+    });
+    saveStoredProfile(currentProfile);
+    syncWorldOverlays();
+    optionsDialog.close('save');
+    showWhisper(`Welcome to the stall, ${currentProfile.name}. Use WASD or click the grass to walk.`);
   });
 
   // Auto cycle & Pause
@@ -308,6 +609,7 @@
     autoCycle = !autoCycle;
     autoCycleElapsed = 0;
     autoCycleBtn.setAttribute('aria-pressed', String(autoCycle));
+    autoCycleBtn.textContent = autoCycle ? 'Auto: On' : 'Auto: Off';
     if (autoCycle && userPaused) {
       userPaused = false;
       syncMotionButtonUI();
@@ -321,15 +623,13 @@
     syncLoopState();
   });
 
-  // Audio controls & fallback progress var for older browsers
+  // Audio controls
   soundBtn.addEventListener('click', async () => {
     const next = !audio.enabled;
     const ok = await audio.setEnabled(next);
     soundBtn.setAttribute('aria-pressed', String(ok));
     soundLabel.textContent = ok ? 'Sound: On' : 'Sound: Off';
-    if (ok) {
-      showWhisper('Ambient soundscape started softly.');
-    }
+    if (ok) showWhisper('Ambient soundscape started softly.');
   });
 
   function bindSlider(input, key) {
@@ -357,7 +657,7 @@
   zenBtn.addEventListener('click', () => setZen(true));
   zenRestoreBtn.addEventListener('click', () => setZen(false));
 
-  // Calm Focus Timer
+  // Focus Timer
   let timerSeconds = 25 * 60;
   let timerDuration = 25 * 60;
   let timerInterval = null;
@@ -365,9 +665,7 @@
   function renderTimer() {
     const m = String(Math.floor(timerSeconds / 60)).padStart(2, '0');
     const s = String(timerSeconds % 60).padStart(2, '0');
-    const formatted = `${m}:${s}`;
-    timerDisplay.textContent = formatted;
-    timerPillLabel.textContent = timerInterval ? formatted : 'Focus';
+    timerDisplay.textContent = `${m}:${s}`;
   }
 
   function stopTimer() {
@@ -413,22 +711,18 @@
     });
   }
 
-  // Release a Thought (ephemeral sky lantern, never saved)
+  // Release a Thought
   thoughtForm.addEventListener('submit', (event) => {
     event.preventDefault();
     thoughtInput.value = '';
     renderer.releaseThought();
     audio.playChime();
+    optionsDialog.close();
     showWhisper(WHISPERS.thought);
-    if (typeof thoughtPopover.hidePopover === 'function') {
-      thoughtPopover.hidePopover();
-    } else {
-      thoughtPopover.classList.remove(':popover-open');
-    }
     if (!shouldRunLoop()) renderer.render();
   });
 
-  // Gentle mouse parallax
+  // Gentle sky parallax
   heroStage.addEventListener('pointermove', (event) => {
     if (userPaused || reducedMotionQuery.matches) return;
     const rect = heroStage.getBoundingClientRect();
@@ -443,15 +737,23 @@
   });
 
   reducedMotionQuery.addEventListener('change', () => {
-    if (reducedMotionQuery.matches) {
-      renderer.setPointerParallax(0);
-    }
+    if (reducedMotionQuery.matches) renderer.setPointerParallax(0);
   });
 
+  // Initial setup
   syncMotionButtonUI();
+  syncSitUI();
   renderTimer();
   selectTimeOfDay('day', true);
   selectSeason('summer', true);
   renderer.render();
+  syncWorldOverlays();
   syncLoopState();
+
+  // Prompt newcomer to customize avatar on first visit (never blocks if closed)
+  if (!storedProfile) {
+    syncAvatarFormFromProfile(currentProfile);
+    switchOptionsTab('avatar');
+    optionsDialog.showModal();
+  }
 })();

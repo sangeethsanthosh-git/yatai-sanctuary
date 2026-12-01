@@ -4,11 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Yatai Sanctuary — Cozy Pixel Window</title>
-  <meta name="description" content="A calm, interactive seasonal pixel-art yatai stall sanctuary with procedural soundscapes and zero-data anonymous presence." />
+  <meta name="description" content="A calm, interactive seasonal pixel-art yatai stall where online visitors can customize their avatar, walk around with WASD, and chat quietly." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="stylesheet" href="styles.css?v=4" />
 </head>
 <body data-season="summer" data-time="day">
   <main class="sanctuary" id="sanctuary">
@@ -18,21 +18,22 @@
         class="pixel-canvas"
         width="440"
         height="240"
-        aria-label="Interactive pixel-art roadside yatai stall scene. Click the stall, cat, bicycle bell, wind chime, bench, or lantern to interact."
+        aria-label="Interactive pixel-art yatai stall. Use WASD or click the meadow to walk, click another visitor to greet them, or click the stall, cat, wind chime, and bike bell."
         tabindex="0"
       ></canvas>
+      <div class="world-overlays" id="world-overlays" aria-hidden="true"></div>
     </div>
 
-    <!-- Top minimal status & tool bar -->
-    <header class="hud-top" id="hud-top">
+    <!-- Top minimal status & Options bar -->
+    <header class="hud-top">
       <div class="hud-pill status-pill">
         <span class="status-dot" aria-hidden="true"></span>
         <span id="season-badge-text">SUMMER · DAY · 28°C</span>
         <span class="divider" aria-hidden="true">·</span>
-        <span id="presence-text" title="Zero cookies, zero IP logging, in-memory only">1 quiet visitor (you)</span>
+        <span id="presence-text">1 quiet visitor (you)</span>
       </div>
 
-      <div class="hud-tools" role="toolbar" aria-label="Sanctuary tools">
+      <div class="hud-tools" role="toolbar" aria-label="Sanctuary controls">
         <button type="button" class="tool-btn" id="sound-toggle" aria-pressed="false">
           <svg class="px-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
             <path fill="currentColor" d="M2 6h3l4-3v10L5 10H2V6zm9 1h2v2h-2V7z"/>
@@ -40,20 +41,11 @@
           <span id="sound-label">Sound: Off</span>
         </button>
 
-        <button type="button" class="tool-btn" popovertarget="mixer-popover">
-          <span>Mixer</span>
-        </button>
-
-        <button type="button" class="tool-btn" popovertarget="timer-popover" id="timer-trigger">
-          <span id="timer-pill-label">Focus</span>
-        </button>
-
-        <button type="button" class="tool-btn" popovertarget="thought-popover">
-          <span>Release Thought</span>
-        </button>
-
-        <button type="button" class="tool-btn" popovertarget="privacy-popover" aria-label="Privacy and interaction guide">
-          <span>?</span>
+        <button type="button" class="tool-btn is-options-btn" id="options-open-btn">
+          <svg class="px-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+            <path fill="currentColor" d="M6 1h4v2h2l1 2-1 2v2l1 2-1 2h-2v2H6v-2H4l-1-2 1-2V7L3 5l1-2h2V1zm1 5v4h2V6H7z"/>
+          </svg>
+          <span id="options-btn-label">Options</span>
         </button>
 
         <button type="button" class="tool-btn" id="zen-toggle" aria-pressed="false">
@@ -62,123 +54,189 @@
       </div>
     </header>
 
-    <!-- Gentle floating stall whisper / interaction feedback -->
-    <div class="whisper-wrap" aria-live="polite">
-      <p class="whisper-toast" id="whisper-toast">Click the stall, cat, wind chime, or bike bell—or sit on the bench beside the counter.</p>
+    <!-- Ephemeral recent chat & stall whisper -->
+    <div class="mid-hud">
+      <ul class="chat-feed" id="chat-feed" aria-live="polite" aria-label="Recent chat messages"></ul>
+      <div class="whisper-wrap" aria-live="polite">
+        <p class="whisper-toast" id="whisper-toast">Use WASD / Arrows or click the grass to walk · Click another visitor to wave.</p>
+      </div>
     </div>
 
-    <!-- Bottom calm controls -->
-    <footer class="hud-bottom" id="hud-bottom">
-      <div class="dock-group" role="group" aria-label="Select season">
-        <button type="button" class="dock-btn" data-season-btn="spring" aria-pressed="false">
-          <svg class="px-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-            <path fill="currentColor" d="M7 2h2v3H7V2zm4 2h3v2h-3V4zM2 4h3v2H2V4zm4 3h4v2H6V7zm-3 3h3v2H3v-2zm7 0h3v2h-3v-2zm-3 2h2v3H7v-3z"/>
-          </svg>
-          <span>Spring</span>
-        </button>
-        <button type="button" class="dock-btn is-active" data-season-btn="summer" aria-pressed="true">
-          <svg class="px-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-            <path fill="currentColor" d="M7 1h2v2H7V1zm0 12h2v2H7v-2zM1 7h2v2H1V7zm12 0h2v2h-2V7zM5 5h6v6H5V5z"/>
-          </svg>
-          <span>Summer</span>
-        </button>
-        <button type="button" class="dock-btn" data-season-btn="rainy" aria-pressed="false">
-          <svg class="px-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-            <path fill="currentColor" d="M5 3h5v2h2v2h2v3H2V7h2V5h1V3zm-1 9h2v3H4v-3zm4 0h2v3H8v-3zm4 0h2v3h-2v-3z"/>
-          </svg>
-          <span>Rainy</span>
-        </button>
-        <button type="button" class="dock-btn" data-season-btn="autumn" aria-pressed="false">
-          <svg class="px-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-            <path fill="currentColor" d="M7 1h2v2h2v2h2v2h-2v2H9v2H7v4H5v-4H3V9H1V7h2V5h2V3h2V1z"/>
-          </svg>
-          <span>Autumn</span>
-        </button>
-        <button type="button" class="dock-btn" data-season-btn="winter" aria-pressed="false">
-          <svg class="px-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-            <path fill="currentColor" d="M7 1h2v14H7V1zM1 7h14v2H1V7zm2-4h2v2H3V3zm8 0h2v2h-2V3zM3 11h2v2H3v-2zm8 0h2v2h-2v-2z"/>
-          </svg>
-          <span>Winter</span>
-        </button>
-      </div>
-
-      <div class="dock-group" role="group" aria-label="Share a quiet emote or sit">
-        <button type="button" class="dock-btn" data-emote-btn="tea" title="Sip warm tea">Tea</button>
-        <button type="button" class="dock-btn" data-emote-btn="calm" title="Send calm sparkle">Calm</button>
-        <button type="button" class="dock-btn" data-emote-btn="cat" title="Pet the stall cat">Pet</button>
-        <button type="button" class="dock-btn" data-emote-btn="wave" title="Quiet wave">Wave</button>
-        <button type="button" class="dock-btn" id="sit-toggle" aria-pressed="true">Sitting</button>
-      </div>
-
-      <div class="dock-group" role="group" aria-label="Time of day and motion">
+    <!-- Bottom Sanctuary Controls & Chat Bar -->
+    <footer class="hud-bottom">
+      <div class="dock-group" role="group" aria-label="Seasons and time">
+        <button type="button" class="dock-btn" data-season-btn="spring" aria-pressed="false">Spring</button>
+        <button type="button" class="dock-btn is-active" data-season-btn="summer" aria-pressed="true">Summer</button>
+        <button type="button" class="dock-btn" data-season-btn="rainy" aria-pressed="false">Rainy</button>
+        <button type="button" class="dock-btn" data-season-btn="autumn" aria-pressed="false">Autumn</button>
+        <button type="button" class="dock-btn" data-season-btn="winter" aria-pressed="false">Winter</button>
+        <span class="dock-sep" aria-hidden="true"></span>
         <button type="button" class="dock-btn is-active" data-time-btn="day" aria-pressed="true">Day</button>
         <button type="button" class="dock-btn" data-time-btn="night" aria-pressed="false">Night</button>
         <button type="button" class="dock-btn" id="lantern-toggle" aria-pressed="false">Lantern</button>
-        <button type="button" class="dock-btn" id="auto-cycle-toggle" aria-pressed="false">Auto</button>
-        <button type="button" class="dock-btn" id="motion-toggle">
-          <span id="motion-label">Pause</span>
-        </button>
+        <button type="button" class="dock-btn" id="motion-toggle"><span id="motion-label">Pause</span></button>
+      </div>
+
+      <div class="dock-group chat-dock">
+        <form id="chat-form" class="chat-form">
+          <label class="sr-only" for="chat-input">Chat with visitors</label>
+          <input
+            id="chat-input"
+            type="text"
+            maxlength="80"
+            autocomplete="off"
+            placeholder="Say something calm..."
+          />
+          <button type="submit" class="dock-btn is-active">Send</button>
+        </form>
+        <span class="dock-sep" aria-hidden="true"></span>
+        <button type="button" class="dock-btn" data-emote-btn="tea" title="Sip warm tea">Tea</button>
+        <button type="button" class="dock-btn" data-emote-btn="wave" title="Wave to visitors">Wave</button>
+        <button type="button" class="dock-btn" data-emote-btn="calm" title="Share calm">Calm</button>
+        <button type="button" class="dock-btn" id="sit-toggle" aria-pressed="true">Sitting</button>
       </div>
     </footer>
 
-    <!-- Minimal restore button visible only in Zen Mode -->
     <button type="button" class="zen-restore" id="zen-restore" hidden>Show Controls</button>
 
-    <!-- Native Popovers (non-blocking secondary controls) -->
-    <section id="mixer-popover" class="cozy-popover" popover aria-label="Ambient sound mixer">
-      <h2>Soundscape Mixer</h2>
-      <p class="popover-note">100% procedural Web Audio—no audio files downloaded.</p>
-      <div class="slider-row">
-        <label for="vol-master">Master Volume</label>
-        <input id="vol-master" type="range" min="0" max="100" value="65" />
+    <!-- Options & Character Customization Modal -->
+    <dialog id="options-dialog" class="options-dialog" closedby="any" aria-labelledby="options-title">
+      <div class="dialog-head">
+        <h1 id="options-title">Sanctuary Options</h1>
+        <form method="dialog">
+          <button type="submit" class="dock-btn" value="close" aria-label="Close options">Close</button>
+        </form>
       </div>
-      <div class="slider-row">
-        <label for="vol-weather">Rain &amp; Breeze</label>
-        <input id="vol-weather" type="range" min="0" max="100" value="70" />
-      </div>
-      <div class="slider-row">
-        <label for="vol-pad">Warm Lo-Fi Pad</label>
-        <input id="vol-pad" type="range" min="0" max="100" value="45" />
-      </div>
-    </section>
 
-    <section id="timer-popover" class="cozy-popover" popover aria-label="Calm focus timer">
-      <h2>Calm Focus Timer</h2>
-      <p class="timer-display" id="timer-display">25:00</p>
-      <div class="popover-actions">
-        <button type="button" class="dock-btn" data-timer-mins="25">25m</button>
-        <button type="button" class="dock-btn" data-timer-mins="10">10m</button>
-        <button type="button" class="dock-btn" data-timer-mins="5">5m</button>
+      <div class="dialog-tabs" role="tablist" aria-label="Options sections">
+        <button type="button" class="dock-btn is-active" role="tab" aria-selected="true" data-tab-btn="avatar">My Avatar</button>
+        <button type="button" class="dock-btn" role="tab" aria-selected="false" data-tab-btn="tools">Sound &amp; Tools</button>
+        <button type="button" class="dock-btn" role="tab" aria-selected="false" data-tab-btn="guide">Controls &amp; Privacy</button>
       </div>
-      <div class="popover-actions">
-        <button type="button" class="dock-btn is-active" id="timer-start-btn">Start</button>
-        <button type="button" class="dock-btn" id="timer-reset-btn">Reset</button>
-      </div>
-    </section>
 
-    <section id="thought-popover" class="cozy-popover" popover aria-label="Release a thought into the sky">
-      <h2>Release a Thought</h2>
-      <p class="popover-note">Write down whatever is weighing on you. Nothing is ever saved or sent—it turns into a lantern and drifts away.</p>
-      <form id="thought-form" class="thought-form">
-        <label class="sr-only" for="thought-input">Your thought</label>
-        <textarea id="thought-input" rows="3" maxlength="180" placeholder="Let something go into the night sky..."></textarea>
-        <button type="submit" class="dock-btn is-active">Let It Float Away</button>
-      </form>
-    </section>
+      <!-- Tab 1: Avatar Customization -->
+      <section class="tab-panel" data-tab-panel="avatar">
+        <form id="avatar-form" class="avatar-form">
+          <div class="field-group">
+            <label for="opt-name">Display Name</label>
+            <input id="opt-name" type="text" maxlength="14" placeholder="Traveler" autofocus />
+          </div>
 
-    <section id="privacy-popover" class="cozy-popover" popover aria-label="Privacy and interactive guide">
-      <h2>Quiet, Zero-Data Sanctuary</h2>
-      <ul class="guide-list">
-        <li><strong>Zero data collected:</strong> No accounts, no cookies, no analytics, and no IP logging.</li>
-        <li><strong>Anonymous company:</strong> When connected to the live relay, visitors appear only as random pixel travelers with non-verbal emotes in memory, vanishing when they close the tab.</li>
-        <li><strong>Interact with the scene:</strong> Click the <em>stall counter</em> for tea, the <em>calico cat</em>, the <em>hanging wind chime</em>, the <em>bicycle bell</em>, the <em>wooden bench</em>, or the <em>paper lantern</em>.</li>
-      </ul>
-    </section>
+          <div class="field-group">
+            <span class="field-label">Style / Gender</span>
+            <div class="choice-row" role="group" aria-label="Avatar style">
+              <button type="button" class="dock-btn is-active" data-gender-btn="neutral" aria-pressed="true">Neutral</button>
+              <button type="button" class="dock-btn" data-gender-btn="feminine" aria-pressed="false">Feminine</button>
+              <button type="button" class="dock-btn" data-gender-btn="masculine" aria-pressed="false">Masculine</button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="opt-outfit-color">Outfit Color</label>
+            <div class="swatch-row" id="outfit-swatches">
+              <button type="button" class="swatch-btn" data-outfit="#4a8a98" style="--sw:#4a8a98" aria-label="Teal"></button>
+              <button type="button" class="swatch-btn" data-outfit="#d6604e" style="--sw:#d6604e" aria-label="Terracotta"></button>
+              <button type="button" class="swatch-btn" data-outfit="#daa848" style="--sw:#daa848" aria-label="Amber"></button>
+              <button type="button" class="swatch-btn" data-outfit="#846ca6" style="--sw:#846ca6" aria-label="Lavender"></button>
+              <button type="button" class="swatch-btn" data-outfit="#609a70" style="--sw:#609a70" aria-label="Sage"></button>
+              <button type="button" class="swatch-btn" data-outfit="#c96f8b" style="--sw:#c96f8b" aria-label="Rose"></button>
+              <button type="button" class="swatch-btn" data-outfit="#3a5178" style="--sw:#3a5178" aria-label="Indigo"></button>
+              <input id="opt-outfit-color" type="color" value="#4a8a98" aria-label="Custom outfit color" />
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="opt-hair-color">Hair Color</label>
+            <div class="swatch-row" id="hair-swatches">
+              <button type="button" class="swatch-btn" data-hair="#241c1a" style="--sw:#241c1a" aria-label="Espresso"></button>
+              <button type="button" class="swatch-btn" data-hair="#5c3a28" style="--sw:#5c3a28" aria-label="Chestnut"></button>
+              <button type="button" class="swatch-btn" data-hair="#a64b32" style="--sw:#a64b32" aria-label="Auburn"></button>
+              <button type="button" class="swatch-btn" data-hair="#d9b26f" style="--sw:#d9b26f" aria-label="Honey Blonde"></button>
+              <button type="button" class="swatch-btn" data-hair="#cbd5e1" style="--sw:#cbd5e1" aria-label="Silver"></button>
+              <input id="opt-hair-color" type="color" value="#241c1a" aria-label="Custom hair color" />
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="opt-hat">Hat / Accessory</label>
+            <select id="opt-hat">
+              <option value="auto">Seasonal (Auto)</option>
+              <option value="none">None</option>
+              <option value="straw">Straw Hat</option>
+              <option value="beanie">Cozy Beanie</option>
+              <option value="ribbon">Hair Bow</option>
+              <option value="cap">Cap</option>
+            </select>
+          </div>
+
+          <div class="dialog-footer">
+            <button type="submit" class="dock-btn is-active save-btn">Save &amp; Enter Sanctuary</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Tab 2: Soundscape Mixer, Focus Timer, Thought Release -->
+      <section class="tab-panel" data-tab-panel="tools" hidden>
+        <div class="tool-card">
+          <h2>Soundscape Mixer</h2>
+          <div class="slider-row">
+            <label for="vol-master">Master Volume</label>
+            <input id="vol-master" type="range" min="0" max="100" value="65" />
+          </div>
+          <div class="slider-row">
+            <label for="vol-weather">Rain &amp; Breeze</label>
+            <input id="vol-weather" type="range" min="0" max="100" value="70" />
+          </div>
+          <div class="slider-row">
+            <label for="vol-pad">Warm Lo-Fi Pad</label>
+            <input id="vol-pad" type="range" min="0" max="100" value="45" />
+          </div>
+        </div>
+
+        <div class="tool-card">
+          <h2>Calm Focus Timer</h2>
+          <div class="timer-row">
+            <span class="timer-display" id="timer-display">25:00</span>
+            <div class="choice-row">
+              <button type="button" class="dock-btn" data-timer-mins="25">25m</button>
+              <button type="button" class="dock-btn" data-timer-mins="10">10m</button>
+              <button type="button" class="dock-btn" data-timer-mins="5">5m</button>
+              <button type="button" class="dock-btn is-active" id="timer-start-btn">Start</button>
+              <button type="button" class="dock-btn" id="timer-reset-btn">Reset</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="tool-card">
+          <h2>Release a Thought</h2>
+          <form id="thought-form" class="thought-form">
+            <label class="sr-only" for="thought-input">Your thought</label>
+            <textarea id="thought-input" rows="2" maxlength="180" placeholder="Write something to let go—never saved or sent anywhere..."></textarea>
+            <button type="submit" class="dock-btn is-active">Launch Sky Lantern</button>
+          </form>
+        </div>
+
+        <div class="tool-card inline-row">
+          <span>Auto-Cycle Seasons &amp; Day/Night</span>
+          <button type="button" class="dock-btn" id="auto-cycle-toggle" aria-pressed="false">Auto: Off</button>
+        </div>
+      </section>
+
+      <!-- Tab 3: Controls & Zero-Data Privacy -->
+      <section class="tab-panel" data-tab-panel="guide" hidden>
+        <ul class="guide-list">
+          <li><strong>Walk Around:</strong> Use <strong>W A S D</strong> or <strong>Arrow keys</strong>, or click anywhere on the meadow grass to stroll around.</li>
+          <li><strong>Talk &amp; Interact:</strong> Type in the bottom chat box to speak in a floating bubble, use <strong>Tea / Wave / Calm</strong> emotes, or click another visitor to wave hello.</li>
+          <li><strong>Explore the Stall:</strong> Click the <em>counter</em> for roasted tea, the <em>calico cat</em>, the <em>wind chime</em>, the <em>bicycle bell</em>, the <em>bench</em>, or the <em>paper lantern</em>.</li>
+          <li><strong>Zero-Data Privacy:</strong> Your name, outfit, movement, and messages stay only in RAM while connected and disappear the moment you close your tab. No accounts, cookies, IP logs, or databases.</li>
+        </ul>
+      </section>
+    </dialog>
   </main>
 
-  <script src="scene-renderer.js?v=3"></script>
-  <script src="audio-engine.js?v=3"></script>
-  <script src="presence.js?v=3"></script>
-  <script src="app.js?v=3"></script>
+  <script src="scene-renderer.js?v=4"></script>
+  <script src="audio-engine.js?v=4"></script>
+  <script src="presence.js?v=4"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>
