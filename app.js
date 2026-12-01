@@ -560,7 +560,7 @@
   const orderButtons = [];
 
   function showWhisper(text) {
-    whisperToast.textContent = text;
+    if (whisperToast) whisperToast.textContent = text;
   }
 
   function pickWhisper(list) {
