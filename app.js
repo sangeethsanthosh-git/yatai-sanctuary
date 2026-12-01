@@ -45,6 +45,8 @@
   const overlaysEl = document.getElementById('world-overlays');
   const badgeText = document.getElementById('season-badge-text');
   const presenceText = document.getElementById('presence-text');
+  const trainPill = document.getElementById('train-pill');
+  const trainPillText = document.getElementById('train-pill-text');
   const whisperToast = document.getElementById('whisper-toast');
   const chatFeed = document.getElementById('chat-feed');
 
@@ -149,6 +151,16 @@
   const renderer = new window.PixelSceneRenderer(canvas);
   renderer.setPlayerProfile(currentProfile);
   const fpRenderer = new window.FirstPersonRenderer(canvas, renderer);
+  fpRenderer.onZoneChange = (dest) => {
+    renderer.setZone(dest);
+    updateReadout();
+    syncSitUI();
+    showWhisper(
+      dest === 'pier'
+        ? 'Arrived at Seaside Pier! Explore the boardwalk & lighthouse, or ride the train back.'
+        : 'Returned to Yatai Meadow! Walk the coastal road or visit the Yatai stall.'
+    );
+  };
   const audio = new window.CozyAudioEngine();
   const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -332,7 +344,11 @@
   }
 
   function updateReadout() {
-    badgeText.textContent = SEASON_META[activeSeason][activeTimeOfDay];
+    const placeLabel = fpRenderer.zone === 'pier' ? 'Seaside Pier' : 'Yatai Meadow';
+    badgeText.textContent = `${placeLabel} · ${SEASON_META[activeSeason][activeTimeOfDay]}`;
+    if (trainPillText) {
+      trainPillText.textContent = fpRenderer.zone === 'pier' ? 'Train → Yatai Meadow' : 'Train → Seaside Pier';
+    }
   }
 
   function renderActiveScene() {
@@ -745,8 +761,36 @@
   }
   lanternBtn.addEventListener('click', toggleLantern);
 
+  function triggerTrainTravel() {
+    if (viewMode === '2d') {
+      const nextZone = renderer.zone === 'yatai' ? 'pier' : 'yatai';
+      renderer.setZone(nextZone);
+      fpRenderer.setZone(nextZone);
+      updateReadout();
+      audio.playBell();
+      showWhisper(nextZone === 'pier' ? 'Arrived at Seaside Pier via Enoden Train!' : 'Returned to Yatai Meadow via Enoden Train!');
+      if (!shouldRunLoop()) renderActiveScene();
+      return;
+    }
+    if (fpRenderer.boardTrain()) {
+      audio.playBell();
+      showWhisper(
+        fpRenderer.zone === 'yatai'
+          ? 'Riding Enoden Coastal Train to Seaside Pier...'
+          : 'Riding Enoden Coastal Train back to Yatai Meadow...'
+      );
+      if (!shouldRunLoop()) renderActiveScene();
+    }
+  }
+
+  if (trainPill) {
+    trainPill.addEventListener('click', triggerTrainTravel);
+  }
+
   function handleSceneHit(hit) {
-    if (hit.kind === 'peer') {
+    if (hit.kind === 'train') {
+      triggerTrainTravel();
+    } else if (hit.kind === 'peer') {
       const peer = hit.peer;
       renderer.triggerInteraction('peer', peer.x, peer.y);
       renderer.triggerPlayerEmote('wave');

@@ -556,6 +556,7 @@
       this.catPurrTimer = 0;
       this.teaServedTimer = 0;
       this.isCooking = false;
+      this.zone = 'yatai';
 
       this.inputVx = 0;
       this.inputVy = 0;
@@ -794,6 +795,11 @@
       this.isCooking = Boolean(on);
     }
 
+    setZone(zone) {
+      if (zone !== 'yatai' && zone !== 'pier') return;
+      this.zone = zone;
+    }
+
     setInputVector(vx, vy) {
       this.inputVx = vx;
       this.inputVy = vy;
@@ -948,13 +954,18 @@
         }
       }
 
-      // 2. Check stall interactive objects
-      if (px >= 145 && px <= 194 && py >= 166 && py <= 205) return { kind: 'bell' };
-      if (px >= 184 && px <= 202 && py >= 122 && py <= 148) return { kind: 'chime' };
-      if (px >= 216 && px <= 234 && py >= 126 && py <= 146) return { kind: 'lantern' };
-      if (px >= 184 && px <= 204 && py >= 185 && py <= 206) return { kind: 'bench' };
-      if (px >= 282 && px <= 303 && py >= 186 && py <= 205) return { kind: 'cat' };
-      if (px >= 200 && px <= 288 && py >= 115 && py <= 196) return { kind: 'tea' };
+      // 2. Check coastal train & stall interactive objects
+      if (py >= 186 && py <= 198) return { kind: 'train' };
+      if (this.zone === 'yatai') {
+        if (px >= 145 && px <= 194 && py >= 166 && py <= 205) return { kind: 'bell' };
+        if (px >= 184 && px <= 202 && py >= 122 && py <= 148) return { kind: 'chime' };
+        if (px >= 216 && px <= 234 && py >= 126 && py <= 146) return { kind: 'lantern' };
+        if (px >= 184 && px <= 204 && py >= 185 && py <= 206) return { kind: 'bench' };
+        if (px >= 282 && px <= 303 && py >= 186 && py <= 205) return { kind: 'cat' };
+        if (px >= 200 && px <= 288 && py >= 115 && py <= 196) return { kind: 'tea' };
+      } else if (px >= 188 && px <= 252 && py >= 152 && py <= 198) {
+        return { kind: 'tea' };
+      }
 
       // 3. Meadow ground -> click-to-walk
       if (py >= 196) {
@@ -1393,11 +1404,15 @@
       this._drawClouds(pal, t);
       this._drawFloatingThoughts(pal, t);
       this._drawHorizonAndMeadow(pal, windPhase);
-      this._drawBicycle(pal, lanternOn, t);
-      this._drawStall(pal, t, windPhase, lanternOn);
-      this._drawWindChime(pal, t, windPhase);
-      this._drawBench(pal, lanternOn);
-      this._drawBannerAndPots(pal, t, windPhase);
+      if (this.zone === 'yatai') {
+        this._drawBicycle(pal, lanternOn, t);
+        this._drawStall(pal, t, windPhase, lanternOn);
+        this._drawWindChime(pal, t, windPhase);
+        this._drawBench(pal, lanternOn);
+        this._drawBannerAndPots(pal, t, windPhase);
+      } else {
+        this._drawPierScene(pal, t, lanternOn);
+      }
       this._drawPlayersAndCat(pal, t, lanternOn);
       this._drawForegroundGrassAndParticles(pal, t, windPhase, lanternOn);
       this._drawInteractiveFx();
@@ -1595,6 +1610,19 @@
       for (let x = 0; x < W; x++) {
         const ridge = 200 + Math.round(Math.sin(x * 0.022) * 1.5 + Math.cos(x * 0.055) * 0.8);
         for (let y = ridge; y < H; y++) {
+          if (this.zone === 'pier' && (x < 146 || x > 294)) {
+            let sRgb = lerpRgb(seaTop, seaBot, Math.min(1, (y - 186) / 48));
+            if (Math.sin(x * 0.22 + windPhase * 1.4 + y * 0.8) > 0.89) {
+              sRgb = night > 0.45 ? [175, 206, 240] : [232, 250, 255];
+            }
+            this.px(x, y, sRgb);
+            continue;
+          }
+          if (this.zone === 'pier') {
+            const seam = y % 5 === 0;
+            this.px(x, y, seam ? pal.woodDark : pal.woodMid);
+            continue;
+          }
           const depth = (y - ridge) / (H - ridge);
           const b = (BAYER4[y & 3][x & 3] - 7.5) / 36;
           let rgb;
@@ -1641,6 +1669,32 @@
     _gradeProp(rgb, pal) {
       if (pal.ambientWeight <= 0.001) return rgb;
       return lerpRgb(rgb, pal.ambientNight, pal.ambientWeight);
+    }
+
+    _drawPierScene(pal, t, lanternOn) {
+      // Pier wooden railings
+      this.hline(146, 294, 195, pal.woodHi);
+      for (let px = 148; px <= 294; px += 24) {
+        this.rect(px, 195, 2, 12, pal.woodDark);
+      }
+      // Seaside Matcha & Takoyaki Kiosk
+      this.rect(198, 172, 46, 28, pal.redPanel);
+      this.rect(196, 170, 50, 3, pal.woodHi);
+      this.rect(195, 152, 52, 6, pal.woodMid);
+      this.rect(200, 158, 2, 14, pal.woodDark);
+      this.rect(240, 158, 2, 14, pal.woodDark);
+      draw2DPixelText((x, y, c) => this.px(x, y, c), 'PIER TEA', 221, 178, this._gradeProp([255, 244, 214], pal));
+
+      // Red & White Coastal Lighthouse (right horizon)
+      this.rect(342, 154, 12, 34, [242, 246, 250]);
+      this.rect(342, 162, 12, 8, [206, 62, 54]);
+      this.rect(344, 148, 8, 6, (pal.nightFactor > 0.35 || lanternOn) ? [255, 232, 128] : [250, 210, 120]);
+      this.rect(342, 145, 12, 3, [206, 62, 54]);
+
+      // Bobbing Fishing Boat (left ocean)
+      const bob = Math.round(Math.sin(t * 1.8) * 1.5);
+      this.rect(68, 214 + bob, 26, 6, pal.woodMid);
+      this.rect(75, 208 + bob, 10, 6, [242, 246, 250]);
     }
 
     _drawBicycle(pal, lanternOn, t) {
