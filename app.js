@@ -353,8 +353,8 @@
       canvas.classList.add('is-3d');
       showWhisper(
         mode === '3d-third'
-          ? '3D Body: Click grass or press/click WASD to walk & turn, drag or ⟲/⟳ to orbit.'
-          : '3D FPV: Click grass or WASD to walk, drag or ⟲/⟳ to look, click stall for Menu.'
+          ? '3D Body: W/S walk forward/back, A/D or drag orbit camera, click grass to walk.'
+          : '3D FPV: W/S walk forward/back, A/D or drag look around, click grass to walk.'
       );
     }
 
@@ -521,21 +521,21 @@
   }
 
   function updateMovementInputs() {
-    let x = 0;
-    let y = 0;
-    if (keysDown.has('KeyA') || touchDir.has('left')) x -= 1;
-    if (keysDown.has('KeyD') || touchDir.has('right')) x += 1;
-    if (keysDown.has('KeyW') || keysDown.has('ArrowUp') || touchDir.has('up')) y -= 1;
-    if (keysDown.has('KeyS') || keysDown.has('ArrowDown') || touchDir.has('down')) y += 1;
-
     if (viewMode !== '2d') {
+      let fwd = 0;
       let turn = 0;
-      if (keysDown.has('ArrowLeft') || keysDown.has('KeyQ') || touchDir.has('turn-left')) turn += 1;
-      if (keysDown.has('ArrowRight') || keysDown.has('KeyE') || touchDir.has('turn-right')) turn -= 1;
-      fpRenderer.setMovement(-y, x, turn);
+      if (keysDown.has('KeyW') || keysDown.has('ArrowUp') || touchDir.has('up')) fwd += 1;
+      if (keysDown.has('KeyS') || keysDown.has('ArrowDown') || touchDir.has('down')) fwd -= 1;
+      if (keysDown.has('KeyA') || keysDown.has('ArrowLeft') || touchDir.has('left')) turn += 1;
+      if (keysDown.has('KeyD') || keysDown.has('ArrowRight') || touchDir.has('right')) turn -= 1;
+      fpRenderer.setMovement(fwd, 0, turn);
     } else {
-      if (keysDown.has('ArrowLeft') || touchDir.has('turn-left')) x -= 1;
-      if (keysDown.has('ArrowRight') || touchDir.has('turn-right')) x += 1;
+      let x = 0;
+      let y = 0;
+      if (keysDown.has('KeyA') || keysDown.has('ArrowLeft') || touchDir.has('left')) x -= 1;
+      if (keysDown.has('KeyD') || keysDown.has('ArrowRight') || touchDir.has('right')) x += 1;
+      if (keysDown.has('KeyW') || keysDown.has('ArrowUp') || touchDir.has('up')) y -= 1;
+      if (keysDown.has('KeyS') || keysDown.has('ArrowDown') || touchDir.has('down')) y += 1;
       renderer.setInputVector(Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, y)));
     }
   }
@@ -602,7 +602,7 @@
 
   window.addEventListener('keydown', (event) => {
     if (isTypingTarget(event.target)) return;
-    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) {
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) {
       event.preventDefault();
       keysDown.add(event.code);
       updateMovementInputs();

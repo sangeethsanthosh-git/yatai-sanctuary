@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=13" />
+  <link rel="stylesheet" href="styles.css?v=14" />
 </head>
 <body data-season="summer" data-time="day">
   <main class="sanctuary" id="sanctuary">
@@ -70,12 +70,10 @@
     <!-- Ephemeral recent chat & stall whisper -->
     <div class="mid-hud">
       <div class="touch-dpad" id="touch-dpad" aria-label="Movement and camera controls">
-        <button type="button" class="dpad-btn dpad-turn-l" data-dpad="turn-left" aria-label="Rotate camera left" title="Rotate camera left (Q)">⟲</button>
-        <button type="button" class="dpad-btn dpad-up" data-dpad="up" aria-label="Walk forward (W)" title="Walk forward (W)">W</button>
-        <button type="button" class="dpad-btn dpad-turn-r" data-dpad="turn-right" aria-label="Rotate camera right" title="Rotate camera right (E)">⟳</button>
-        <button type="button" class="dpad-btn dpad-left" data-dpad="left" aria-label="Walk left (A)" title="Walk left (A)">A</button>
-        <button type="button" class="dpad-btn dpad-right" data-dpad="right" aria-label="Walk right (D)" title="Walk right (D)">D</button>
-        <button type="button" class="dpad-btn dpad-down" data-dpad="down" aria-label="Walk back (S)" title="Walk back (S)">S</button>
+        <button type="button" class="dpad-btn dpad-up" data-dpad="up" aria-label="Forward (W)" title="Forward (W)">W</button>
+        <button type="button" class="dpad-btn dpad-left" data-dpad="left" aria-label="Left / Orbit Left (A)" title="Left / Orbit Left (A)">A</button>
+        <button type="button" class="dpad-btn dpad-right" data-dpad="right" aria-label="Right / Orbit Right (D)" title="Right / Orbit Right (D)">D</button>
+        <button type="button" class="dpad-btn dpad-down" data-dpad="down" aria-label="Backward (S)" title="Backward (S)">S</button>
       </div>
       <ul class="chat-feed" id="chat-feed" aria-live="polite" aria-label="Recent chat messages"></ul>
       <div class="whisper-wrap" aria-live="polite">
@@ -272,17 +270,17 @@
         <ul class="guide-list">
           <li><strong>Views:</strong> Start in <strong>2D View</strong> for an overview, switch to <strong>3D Body</strong> to see your full avatar walk in 3D, or <strong>3D FPV</strong> for first-person eye-level!</li>
           <li><strong>Order Food &amp; Tea:</strong> Click the stall counter or <strong>Menu</strong> to order ramen, takoyaki, taiyaki, or tea. The chef takes 30 seconds per dish (1 order at a time).</li>
-          <li><strong>Walk &amp; Chat:</strong> Use <strong>W A S D</strong> / Arrows (or drag to look in 3D), type in chat to speak in a floating bubble, or click another visitor to wave.</li>
+          <li><strong>Walk &amp; Chat:</strong> In 3D, use <strong>W / S</strong> to walk forward/back and <strong>A / D</strong> (or drag) to orbit/look, or click the grass to walk. Type in chat to speak or click a visitor to wave.</li>
           <li><strong>Zero-Data Privacy:</strong> Your name, outfit, movement, and messages stay only in RAM while connected and disappear the moment you close your tab.</li>
         </ul>
       </section>
     </dialog>
   </main>
 
-  <script src="scene-renderer.js?v=13"></script>
-  <script src="first-person-renderer.js?v=13"></script>
-  <script src="audio-engine.js?v=13"></script>
-  <script src="presence.js?v=13"></script>
-  <script src="app.js?v=13"></script>
+  <script src="scene-renderer.js?v=14"></script>
+  <script src="first-person-renderer.js?v=14"></script>
+  <script src="audio-engine.js?v=14"></script>
+  <script src="presence.js?v=14"></script>
+  <script src="app.js?v=14"></script>
 </body>
 </html>
